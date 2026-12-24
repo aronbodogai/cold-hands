@@ -1,0 +1,73 @@
+{
+  "$comment": "Derived from GAME_RULES.md by the new-game skill. Every value here fills a placeholder in nfr/BASELINE.md. nfrOverrides and nfrAdditions let the game rules overrule the baseline; each needs a reason that cites GAME_RULES.md.",
+  "name": "Even Odds",
+  "slug": "even-odds",
+  "domain": "even-odds.aroncreates.com",
+  "inspiration": "Black & White, The Genius",
+  "stage": 1,
+  "players": {
+    "min": 2,
+    "max": 2
+  },
+  "spectators": {
+    "max": 8
+  },
+  "tv": {
+    "enabled": true,
+    "max": 4
+  },
+  "rounds": {
+    "count": 9,
+    "hardCap": 18
+  },
+  "maxGameHours": 0.42,
+  "lobbyIdleMinutes": 30,
+  "timing": "turn-based",
+  "latencyP95Ms": 500,
+  "settleBudgetMs": 100,
+  "hiddenInformation": true,
+  "seededRandomness": true,
+  "bots": true,
+  "languages": {
+    "required": [
+      "en",
+      "hu"
+    ],
+    "optional": [
+      "ko"
+    ]
+  },
+  "gameLanguageLock": true,
+  "narration": true,
+  "rulesVideo": true,
+  "mcp": true,
+  "offlineLan": true,
+  "userReports": true,
+  "seasonal": {
+    "enabled": false,
+    "region": "HU",
+    "timeZone": "Europe/Budapest"
+  },
+  "nfrOverrides": {
+    "NFR-PERF-1": {
+      "target": "p95 ≤ 500 ms",
+      "reason": "GAME_RULES §3 and §7: turns are 30 seconds and speed doesn't affect the result"
+    }
+  },
+  "nfrAdditions": [
+    {
+      "id": "NFR-GAME-1",
+      "requirement": "Played numbers stay hidden until the match ends",
+      "target": "No number reaches another seat, the host, a spectator or a TV before the match ends, a replay included",
+      "check": "Leak test over every engine projection, and a scan of every WebSocket frame and MCP response per viewer role",
+      "reason": "GAME_RULES §5 and §7: the hidden numbers are the whole game"
+    },
+    {
+      "id": "NFR-GAME-2",
+      "requirement": "Timed-out turns reveal nothing",
+      "target": "The server plays a uniformly random remaining tile and shows everyone only the colour and that time ran out",
+      "check": "Engine test for the flag, the hidden number and the spread over all nine tiles",
+      "reason": "GAME_RULES §4.2 and §7: a predictable fallback tile would leak"
+    }
+  ]
+}

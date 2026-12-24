@@ -1,0 +1,40 @@
+{
+  "name": "cold-hands",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.16.0"
+  },
+  "scripts": {
+    "creds": "node scripts/check-creds.mjs",
+    "nfr": "node scripts/render-nfr.mjs",
+    "test": "node --test \"test/*.test.mjs\"",
+    "check": "node scripts/render-nfr.mjs --check && npm test && npm run typecheck && npm run test:engine && npm run build && node scripts/third-party.mjs --check && node scripts/secret-scan.mjs",
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p .",
+    "test:engine": "vitest run",
+    "types": "wrangler types"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "1.70.0",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.188.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.8",
+    "vitest": "5.1.1",
+    "wrangler": "4.169.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "jsqr": "1.4.0",
+    "qrcode-generator": "2.0.4",
+    "react": "19.1.10",
+    "react-dom": "19.1.10",
+    "three": "0.188.0",
+    "zod": "4.6.7"
+  }
+}
