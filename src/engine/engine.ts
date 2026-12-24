@@ -103,7 +103,7 @@ export function apply(prev: GameState, action: Action, now: number): ApplyResult
       s.bodies = Object.fromEntries(
         ids.map((id): [string, Body] => [
           id,
-          { zombie: originals.has(id), original: originals.has(id), points: 0, syringe: true, cureUntil: null, out: false, touched: [], touchedThisRound: false, code: newCode(s), last: null, botAt: 0 },
+          { zombie: originals.has(id), original: originals.has(id), turned: null, points: 0, syringe: true, cureUntil: null, out: false, touched: [], touchedThisRound: false, code: newCode(s), last: null, botAt: 0 },
         ]),
       );
       startRound(s, now);
@@ -181,9 +181,10 @@ function note(b: Body, what: Outcome, who: string | null): void {
   b.last = { what, who, n: (b.last?.n ?? 0) + 1 };
 }
 
-function infect(s: GameState, id: string, now: number): void {
+function infect(s: GameState, id: string, by: string | null, now: number): void {
   const b = s.bodies[id] as Body;
   b.zombie = true;
+  b.turned = { round: s.round, by };
   b.cureUntil = now + s.minutes * 60_000 * WINDOW_SHARE;
   if (isBot(s, id)) b.botAt = Math.min(b.botAt, now + draw(s, 4000, 9000));
 }
@@ -211,9 +212,9 @@ function contact(s: GameState, a: string, b: string, now: number): void {
     infected = victim;
     note(s.bodies[victim] as Body, 'gotInfected', biter);
     note(s.bodies[biter] as Body, 'infected', victim);
-    infect(s, victim, now);
+    infect(s, victim, biter, now);
   }
-  s.contacts.push({ round: s.round, a, b, infected });
+  s.contacts.push({ round: s.round, a, b, infected, point: !x.zombie && !y.zombie });
 }
 
 function inject(s: GameState, id: string, now: number): boolean {
@@ -221,6 +222,7 @@ function inject(s: GameState, id: string, now: number): boolean {
   if (!b.syringe || !b.zombie || b.original || b.cureUntil === null || now >= b.cureUntil) return false;
   b.syringe = false;
   b.zombie = false;
+  b.turned = null;
   b.cureUntil = null;
   note(b, 'cured', null);
   s.cures.push({ round: s.round, id });
@@ -247,7 +249,7 @@ function startLull(s: GameState, now: number): void {
       s.missed.push({ round: s.round, id });
       if (b.zombie) note(b, 'missed', null);
       else {
-        infect(s, id, now);
+        infect(s, id, null, now);
         note(b, 'missed', null);
       }
     }

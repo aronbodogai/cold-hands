@@ -31,6 +31,8 @@ export interface Body {
   zombie: boolean;
   /** One of the zombies the game started with: no antidote works. */
   original: boolean;
+  /** How this player last became a zombie; `by` is null after a round without a contact. */
+  turned: { round: number; by: string | null } | null;
   points: number;
   syringe: boolean;
   /** The antidote works until this time. Null when not freshly infected. */
@@ -54,6 +56,8 @@ export interface Contact {
   b: string;
   /** Seat infected by this contact. */
   infected: string | null;
+  /** Two humans: a point each. */
+  point: boolean;
 }
 export interface Cure {
   round: number;

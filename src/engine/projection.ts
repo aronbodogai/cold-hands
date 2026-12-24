@@ -1,5 +1,5 @@
 import { partners } from './engine';
-import type { Contact, Cure, GameResult, GameState, Lang, Look, Outcome, Phase, SeatKind } from './types';
+import type { Body, Contact, Cure, GameResult, GameState, Lang, Look, Outcome, Phase, SeatKind } from './types';
 
 export type Viewer = { role: 'player'; seatId: string } | { role: 'host' } | { role: 'spectator' } | { role: 'tv' };
 
@@ -30,7 +30,7 @@ export interface You {
 }
 
 export interface Reveal {
-  bodies: Record<string, { zombie: boolean; original: boolean; points: number }>;
+  bodies: Record<string, { zombie: boolean; original: boolean; points: number; turned: Body['turned'] }>;
   contacts: Contact[];
   cures: Cure[];
   missed: { round: number; id: string }[];
@@ -84,7 +84,7 @@ export function project(s: GameState, viewer: Viewer): GameView {
     reveal:
       s.phase === 'over'
         ? {
-            bodies: Object.fromEntries(Object.entries(s.bodies).map(([k, x]) => [k, { zombie: x.zombie, original: x.original, points: x.points }])),
+            bodies: Object.fromEntries(Object.entries(s.bodies).map(([k, x]) => [k, { zombie: x.zombie, original: x.original, points: x.points, turned: x.turned }])),
             contacts: structuredClone(s.contacts),
             cures: structuredClone(s.cures),
             missed: structuredClone(s.missed),

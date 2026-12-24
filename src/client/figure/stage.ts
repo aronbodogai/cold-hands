@@ -70,7 +70,11 @@ const CURE: Record<string, Key[]> = { ...ZOMBIE,
 const ACTS: Record<Act, Record<string, Key[]>> = { human: HUMAN as any, zombie: ZOMBIE as any, turn: TURN, cure: CURE };
 export const SECONDS: Record<Act, number> = { human: 1.2, zombie: 0, turn: 7.1, cure: 4.6 };
 
+/** Quiet mode, for secrets seen among other players: no colour, no flashes, and every outcome takes equally long. */
+export const QUIET_SECONDS = Math.max(...Object.values(SECONDS));
+const QUIET_FILTER = 'grayscale(1) contrast(.9) brightness(.8)';
 export async function createStage(canvas: HTMLCanvasElement, look: Look, url: (name: string) => string = (n) => `/figure/${n}`) {
+  let quiet = false;
   const L = new T.TextureLoader();
   const tex = (n: string, srgb = true) => L.loadAsync(url(n)).then((t) => { if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = T.ClampToEdgeWrapping; return t; });
   const parts = ['head', 'hands', 'body'] as const;
@@ -187,9 +191,9 @@ export async function createStage(canvas: HTMLCanvasElement, look: Look, url: (n
     scene.updateMatrixWorld(true);
     const armed = g('arm'); syr.visible = armed > 0.01;
     if (syr.visible) { const a = B['finger3-1.R']!.getWorldPosition(new T.Vector3()), f = B['finger3-2.R']!.getWorldPosition(new T.Vector3()); const neck = B.neck01!.localToWorld(v3.set(-0.38, 0.35, 0.45)); syr.position.copy(a).add(f).add(B['finger2-2.R']!.getWorldPosition(new T.Vector3())).divideScalar(3); syr.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), neck.clone().sub(syr.position).normalize()); syr.scale.setScalar(1.05 * armed); { const st = ease(0.92, 1.0, t) * (1 - ease(2.3, 2.6, t)); const dir = neck.clone().sub(syr.position).normalize(); syr.position.lerp(neck.clone().addScaledVector(dir, -1.32), st); } const p = g('push'); liq.scale.y = Math.max(0.02, 1 - p); liq.position.y = 0.08 + 0.45 * p; rod.position.y = 0.72 * p; }
-    const c = g('cam'); const far = c[0] * Math.max(1, 0.62 / cam.aspect) * (cam.aspect > 0.9 ? 0.92 : 1); const jolt = act === 'turn' ? ease(6.84, 6.95, t) * (1 - ease(7.0, 7.9, t)) + ease(5.62, 5.68, t) * (1 - ease(5.7, 6.0, t)) * 0.6 : act === 'cure' ? ease(1, 1.05, t) * (1 - ease(1.1, 1.6, t)) * 0.7 : 0;
+    const c = g('cam'); const far = c[0] * Math.max(1, 0.62 / cam.aspect) * (cam.aspect > 0.9 ? 0.92 : 1); const jolt = (act === 'turn' ? ease(6.84, 6.95, t) * (1 - ease(7.0, 7.9, t)) + ease(5.62, 5.68, t) * (1 - ease(5.7, 6.0, t)) * 0.6 : act === 'cure' ? ease(1, 1.05, t) * (1 - ease(1.1, 1.6, t)) * 0.7 : 0) * (quiet ? 0 : 1);
     cam.position.set(c[3] + wob(clock, 0.5, 1) * 0.12 + wob(clock, 34, 2) * jolt * 0.16, c[1] + 0.3 + wob(clock, 0.43, 4) * 0.09 + wob(clock, 37, 6) * jolt * 0.16, far); cam.lookAt(c[3] * 0.4, c[2] + 0.42, 0.6); cam.rotateZ(wob(clock, 0.37, 7) * 0.008 + wob(clock, 29, 8) * jolt * 0.03);
-    const red = g('red'), cu = g('cure'); mix.copy(warm).lerp(blood, red).lerp(teal, cu); const buzz = 1 - 0.07 * (Math.sin(clock * 61) > 0.4 ? 1 : 0) * (0.4 + z); const k = g('key') * buzz;
+    const red = quiet ? 0 : g('red'), cu = quiet ? 0 : g('cure'); mix.copy(warm).lerp(blood, red).lerp(teal, cu); const buzz = 1 - 0.07 * (Math.sin(clock * 61) > 0.4 ? 1 : 0) * (0.4 + z); const k = quiet ? 0.9 : g('key') * buzz;
     key.intensity = 62 * k; rim.color.copy(mix); rim.intensity = 60 + 95 * red + 90 * cu; rim2.intensity = 45 * (0.3 + 0.7 * k); fill.color.copy(mix); fill.intensity = 2.2 + 3.5 * red + 9 * cu; scene.environmentIntensity = 0.04 + 0.10 * Math.min(1.2, k);
     (wall.material as T.ShaderMaterial).uniforms.uK!.value = k; post.uniforms.hit!.value = jolt; U.uFade.value = act === 'turn' ? 0 : 0;
     r.setRenderTarget(rt); r.render(scene, cam); blur.uniforms.t!.value = rt.texture; blur.uniforms.d!.value.set(1.4 / b1.width, 0); blur.uniforms.k!.value = 0.85; pass(blur, b1); blur.uniforms.t!.value = b1.texture; blur.uniforms.d!.value.set(0, 1.4 / b1.height); blur.uniforms.k!.value = 0; pass(blur, b2); pass(post, null);
@@ -199,6 +203,7 @@ export async function createStage(canvas: HTMLCanvasElement, look: Look, url: (n
   let raf = 0; const stop = () => cancelAnimationFrame(raf);
   return {
     play(act: Act) { stop(); const t0 = performance.now(); let prev = t0, slowN = 0; const f = () => { const n = performance.now(); const dt = n - prev; prev = n; if (dt > 30 && dt < 400) slowN++; else slowN = Math.max(0, slowN - 0.5); if (slowN > 20 && dpr > 1) { dpr = Math.max(1, dpr * 0.75); slowN = 0; } draw(act, (n - t0) / 1000, n / 1000); raf = requestAnimationFrame(f); }; f(); },
+    quiet(on: boolean) { quiet = on; canvas.style.filter = on ? QUIET_FILTER : ''; },
     still(act: Act, t: number, clock = t + 10) { stop(); draw(act, t, clock); }, stop,
     dispose() { stop(); for (const m of [...mats, blur, post]) m.dispose(); for (const k in D.geo) D.geo[k].dispose(); for (const x of [...skins.flat(), ...rest]) x.dispose(); r.dispose(); r.forceContextLoss(); },
   };
