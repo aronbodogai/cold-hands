@@ -12,9 +12,11 @@ def tgt(name):
     D[i]=np.stack([dec(T[a+'lo'],T[a+'hi'],s,n) for a in 'xyz'],1)*k; return D
 def mix(d): return sum(tgt(k)*w for k,w in d.items())
 E='expression/units/caucasian/'
-U='macrodetails/universal-male-'
-HUMAN={'macrodetails/caucasian-male-young':1.,U+'young-averagemuscle-averageweight':1.,
- 'macrodetails/proportions/male-young-averagemuscle-averageweight-idealproportions':.5}
+import os
+SEX=os.environ.get('SEX','male')
+U=f'macrodetails/universal-{SEX}-'
+HUMAN={f'macrodetails/caucasian-{SEX}-young':1.,U+'young-averagemuscle-averageweight':1.,
+f'macrodetails/proportions/{SEX}-young-averagemuscle-averageweight-idealproportions':.5}
 def subdiv(F,n):
     e=np.concatenate([F[:,[i,(i+1)%4]] for i in range(4)]); es=np.sort(e,1)
     u,inv,cnt=np.unique(es,axis=0,return_inverse=True,return_counts=True); inv=inv.ravel(); nf=len(F); ne=len(u)

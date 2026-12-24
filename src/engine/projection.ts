@@ -1,5 +1,5 @@
 import { partners } from './engine';
-import type { Contact, Cure, GameResult, GameState, Lang, Outcome, Phase, SeatKind } from './types';
+import type { Contact, Cure, GameResult, GameState, Lang, Look, Outcome, Phase, SeatKind } from './types';
 
 export type Viewer = { role: 'player'; seatId: string } | { role: 'host' } | { role: 'spectator' } | { role: 'tv' };
 
@@ -7,6 +7,7 @@ export interface SeatView {
   id: string;
   name: string;
   kind: SeatKind;
+  look: Look;
   out: boolean;
   /** Has had the contact this round requires. Public: it is what people in the room can see. */
   safe: boolean;
@@ -61,7 +62,7 @@ export function project(s: GameState, viewer: Viewer): GameView {
     minutes: s.minutes,
     round: s.round,
     deadline: s.deadline,
-    seats: s.seats.map((x) => ({ id: x.id, name: x.name, kind: x.kind, out: s.bodies[x.id]?.out ?? false, safe: s.bodies[x.id]?.touchedThisRound ?? false })),
+    seats: s.seats.map((x) => ({ id: x.id, name: x.name, kind: x.kind, look: x.look, out: s.bodies[x.id]?.out ?? false, safe: s.bodies[x.id]?.touchedThisRound ?? false })),
     reports: s.reports.map((r) => ({ ...r })),
     you: id
       ? {

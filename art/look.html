@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Cold Hands látványterv</title>
-<meta name="claude:search" content="Interactive look preview of Cold Hands, a dark zombie party game for phones. Press and hold to watch a realistic 3D person turn into a zombie, stay human, or be cured with an antidote syringe. Shows the round screen with timer, hidden role card, player list and icons.">
+<meta name="claude:search" content="Interactive look preview of Cold Hands, a dark zombie party game for phones. Press and hold to watch a realistic 3D woman or man, your pick, turn into a zombie, stay human, or be cured with an antidote syringe. Shows the round screen with timer, hidden role card, player list and icons.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -21,6 +21,15 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 .try p,.dim{color:var(--dim)}
 .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .row button{padding:10px 6px;display:grid;justify-items:center;gap:4px;font-weight:500;line-height:1.2}
+fieldset{border:0;margin:0;padding:0}legend{padding:0 0 8px;font-weight:600}
+.who{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.who label{position:relative;border:2px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;display:block;background:var(--up)}
+.who img{display:block;width:100%;aspect-ratio:1.15;object-fit:cover;opacity:.55}
+.who span{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;font-weight:600}
+.who input{position:absolute;opacity:0}
+.who label:has(:checked){border-color:var(--ink)}.who :checked~img{opacity:1}
+.who :checked~span::before{content:'';width:9px;height:15px;border:solid var(--ink);border-width:0 3px 3px 0;transform:rotate(42deg) translate(-2px,-2px)}
+.who label:has(:focus-visible){outline:3px solid var(--teal);outline-offset:2px}
 header{display:flex;justify-content:space-between;align-items:end}
 header h2{font-size:30px}.num{font-size:58px;font-variant-numeric:tabular-nums}
 .role{position:relative;min-height:112px;width:100%;display:flex;align-items:center;gap:16px;text-align:left;padding:16px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -61,7 +70,8 @@ li span{flex:1;font-weight:500}li em{font-style:normal;color:var(--dim);display:
 <div class="wrap">
   <section class="try">
     <h1 style="font-size:32px">Cold Hands látványterv</h1>
-    <p>Válassz egy érintést, aztán tartsd végig nyomva az alsó gombot, az átalakulás 7 másodperc. Kitalált nevek és adatok.</p>
+    <p>Válassz karaktert és érintést, aztán tartsd végig nyomva az alsó gombot, az átalakulás 7 másodperc. Kitalált nevek és adatok.</p>
+    <fieldset><legend>A karaktered</legend><div class="who"><label><input type="radio" name="look" value="f" id="look-f"><img src="f.jpg" alt=""><span>Nő</span></label><label><input type="radio" name="look" value="m" id="look-m"><img src="m.jpg" alt=""><span>Férfi</span></label></div></fieldset>
     <div class="row" id="tries"></div>
     <p id="load" role="status">A 3D jelenet betöltése…</p>
   </section>
@@ -76,7 +86,6 @@ li span{flex:1;font-weight:500}li em{font-style:normal;color:var(--dim);display:
   <div class="msg" aria-live="polite"><h2 id="title"></h2><p id="text"></p></div>
   <div class="keys"><button id="hold"><svg><use href="#eye"/></svg>Tartsd nyomva, és nézd meg</button><button id="close">Kész</button></div>
 </div>
-<script src="figure.js"></script>
 <script src="look.js"></script>
 </body>
 </html>

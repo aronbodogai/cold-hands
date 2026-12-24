@@ -4,6 +4,8 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { load } from './load';
 import { Arm, type Hand } from './rig';
 
+/** Which person to show. */
+export type Look = 'm' | 'f';
 export type Act = 'human' | 'zombie' | 'turn' | 'cure';
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ease = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -68,12 +70,12 @@ const CURE: Record<string, Key[]> = { ...ZOMBIE,
 const ACTS: Record<Act, Record<string, Key[]>> = { human: HUMAN as any, zombie: ZOMBIE as any, turn: TURN, cure: CURE };
 export const SECONDS: Record<Act, number> = { human: 1.2, zombie: 0, turn: 7.1, cure: 4.6 };
 
-export async function createStage(canvas: HTMLCanvasElement, url: (name: string) => string = (n) => `/figure/${n}`) {
+export async function createStage(canvas: HTMLCanvasElement, look: Look, url: (name: string) => string = (n) => `/figure/${n}`) {
   const L = new T.TextureLoader();
   const tex = (n: string, srgb = true) => L.loadAsync(url(n)).then((t) => { if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = T.ClampToEdgeWrapping; return t; });
   const parts = ['head', 'hands', 'body'] as const;
-  const [D, skins, rest] = await Promise.all([load(url('person.bin')), Promise.all(parts.map((p) => Promise.all([tex(p + '_a.webp'), tex(p + '_z.webp'), tex(p + '_an.webp', false), tex(p + '_zn.webp', false), tex(p + '_m.webp', false)]))),
-    Promise.all([tex('shirt.webp'), tex('shirt_n.webp', false), tex('eyes.webp'), tex('teeth.webp'), tex('tongue.webp'), tex('lashes.webp'), tex('brows.webp'), tex('hair.webp')])]);
+  const [D, skins, rest] = await Promise.all([load(url(`${look}/person.bin`)), Promise.all(parts.map((p) => Promise.all([tex(`${look}/${p}_a.webp`), tex(`${look}/${p}_z.webp`), tex(`${look}/${p}_an.webp`, false), tex(`${look}/${p}_zn.webp`, false), tex(`${look}/${p}_m.webp`, false)]))),
+    Promise.all([tex(`${look}/shirt.webp`), tex(`${look}/shirt_n.webp`, false), tex(`${look}/eyes.webp`), tex('teeth.webp'), tex('tongue.webp'), tex('lashes.webp'), tex('brows.webp'), tex(`${look}/hair.webp`)])]);
   const [shirtT, shirtN, eyesT, teethT, tongueT, lashT, browT, hairT] = rest;
   const r = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap; r.toneMapping = T.NoToneMapping;
@@ -109,7 +111,7 @@ export async function createStage(canvas: HTMLCanvasElement, url: (name: string)
       {vec3 c=position.x>0.?cL+dL*uZ:cR+dR*uZ;vec3 q=transformed-c;float a=uGaze.x,b=uGaze.y;q.yz=mat2(cos(b),sin(b),-sin(b),cos(b))*q.yz;q.xz=mat2(cos(a),-sin(a),sin(a),cos(a))*q.xz;transformed=c+q;}`); };
   const M: Record<string, T.Material> = {
     head: skinMat(0), hands: skinMat(1), body: skinMat(2),
-    shirt: std({ map: shirtT, normalMap: shirtN, color: 0x39434a, roughness: 0.95, side: T.DoubleSide, specularIntensity: 0.5 }, (s) => {
+    shirt: std({ map: shirtT, normalMap: shirtN, color: look === 'f' ? 0x565f4c : 0x39434a, roughness: 0.95, side: T.DoubleSide, specularIntensity: 0.5 }, (s) => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP0;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP0=position;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vP0;uniform float uZ;${NOI}\nfloat gB;`).replace('#include <map_fragment>', `#include <map_fragment>
         float g0=n3(vP0*2.2)*.6+n3(vP0*6.)*.3+n3(vP0*19.)*.15; float fall=smoothstep(2.9,5.6,vP0.y)*smoothstep(1.5,.1,abs(vP0.x))*step(.3,vP0.z); gB=smoothstep(.62,.72,g0*.75+fall*.42)*uZ; float dirt=smoothstep(.45,.8,g0)*uZ; diffuseColor.rgb*=1.-.45*dirt; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.028,.002,.003),gB*.95);`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(roughness,.82,gB);'); }),
@@ -123,7 +125,7 @@ export async function createStage(canvas: HTMLCanvasElement, url: (name: string)
     tongue: std({ map: tongueT, roughness: 0.35, color: 0xb06a66 }, (s) => { s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uZ;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.10,.03,.045),uZ*.85);'); }),
     lashes: std({ map: lashT, transparent: true, side: T.DoubleSide, roughness: 1, color: 0x222222, depthWrite: false }),
     brows: std({ map: browT, transparent: true, side: T.DoubleSide, roughness: 1, color: 0x6a5040, depthWrite: false }),
-    hair: std({ map: hairT, side: T.DoubleSide, roughness: 0.55, color: 0xc8a080, alphaTest: 0.35, alphaToCoverage: true, specularIntensity: 0.6 }, (s) => {
+    hair: std({ map: hairT, side: T.DoubleSide, roughness: 0.78, color: look === 'f' ? 0xd8b090 : 0xffffff, alphaTest: 0.35, alphaToCoverage: true, specularIntensity: 0.3 }, (s) => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP0;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP0=position;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vP0;uniform float uZ;${NOI}`).replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a-=uZ*(smoothstep(.55,.80,n3(vP0*2.6+3.)*.5+n3(vP0*vec3(70.,7.,16.))*.5)*.9+.06);diffuseColor.rgb*=1.-.55*uZ;'); }),
   };
@@ -198,6 +200,6 @@ export async function createStage(canvas: HTMLCanvasElement, url: (name: string)
   return {
     play(act: Act) { stop(); const t0 = performance.now(); let prev = t0, slowN = 0; const f = () => { const n = performance.now(); const dt = n - prev; prev = n; if (dt > 30 && dt < 400) slowN++; else slowN = Math.max(0, slowN - 0.5); if (slowN > 20 && dpr > 1) { dpr = Math.max(1, dpr * 0.75); slowN = 0; } draw(act, (n - t0) / 1000, n / 1000); raf = requestAnimationFrame(f); }; f(); },
     still(act: Act, t: number, clock = t + 10) { stop(); draw(act, t, clock); }, stop,
-    dispose() { stop(); for (const m of [...mats, blur, post]) m.dispose(); r.dispose(); },
+    dispose() { stop(); for (const m of [...mats, blur, post]) m.dispose(); for (const k in D.geo) D.geo[k].dispose(); for (const x of [...skins.flat(), ...rest]) x.dispose(); r.dispose(); r.forceContextLoss(); },
   };
 }

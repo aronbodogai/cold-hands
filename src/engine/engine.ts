@@ -58,7 +58,7 @@ export function nextAt(s: GameState): number | null {
 /** Pure transition: same state + action + now always gives the same result. */
 export function apply(prev: GameState, action: Action, now: number): ApplyResult {
   const s = structuredClone(prev);
-  const lobbyOnly = action.t === 'join' || action.t === 'lang' || action.t === 'agents' || action.t === 'minutes' || action.t === 'start';
+  const lobbyOnly = action.t === 'join' || action.t === 'look' || action.t === 'lang' || action.t === 'agents' || action.t === 'minutes' || action.t === 'start';
   if (lobbyOnly && s.phase !== 'lobby') return fail('WRONG_PHASE');
   const inRound = action.t === 'ask' || action.t === 'cancel' || action.t === 'answer' || action.t === 'scan' || action.t === 'endRound';
   // Only contacts received strictly before the deadline count.
@@ -75,7 +75,13 @@ export function apply(prev: GameState, action: Action, now: number): ApplyResult
       const name = action.name.trim().replace(/\s+/g, ' ');
       if (name.length < 1 || name.length > NAME_MAX) return fail('BAD_NAME', { max: NAME_MAX });
       if (s.seats.some((x) => x.id === action.id || x.name.toLowerCase() === name.toLowerCase())) return fail('NAME_TAKEN');
-      s.seats.push({ id: action.id, name, kind: action.kind });
+      s.seats.push({ id: action.id, name, kind: action.kind, look: action.look ?? (s.seats.length % 2 ? 'f' : 'm') });
+      return done(s);
+    }
+    case 'look': {
+      const seat = s.seats.find((x) => x.id === action.id);
+      if (!seat) return fail('UNKNOWN_SEAT');
+      seat.look = action.look;
       return done(s);
     }
     case 'lang':

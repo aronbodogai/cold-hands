@@ -1,4 +1,4 @@
-import { createStage, SECONDS, type Act } from '../src/client/figure/stage';
+import { createStage, SECONDS, type Act, type Look } from '../src/client/figure/stage';
 
 type Figure = Awaited<ReturnType<typeof createStage>>;
 declare const FILES: Record<string, string>;
@@ -78,9 +78,46 @@ SCENES.forEach((_, i) => { $(`try${i}`).onclick = () => open(i); });
 let left = 222;
 setInterval(() => { left = left > 0 ? left - 1 : 300; $('clock').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; }, 1000);
 
+// Each person is a separate file, fetched when first picked.
+const loaded = new Map<Look, Promise<void>>();
+const fetchLook = (look: Look): Promise<void> => {
+  let p = loaded.get(look);
+  if (!p) {
+    p = new Promise<void>((ok, no) => { const s = document.createElement('script'); s.src = `figure-${look}.js`; s.onload = () => ok(); s.onerror = () => { loaded.delete(look); no(new Error(s.src)); }; document.body.append(s); });
+    loaded.set(look, p);
+  }
+  return p;
+};
+let turnstile = 0;
+async function pick(look: Look): Promise<void> {
+  const mine = ++turnstile;
+  const ready = (on: boolean) => SCENES.forEach((_, i) => { $<HTMLButtonElement>(`try${i}`).disabled = !on; });
+  ready(false);
+  $('load').hidden = false;
+  $('load').textContent = 'A karakter betöltése…';
+  try { localStorage.setItem('ch:look', look); } catch { /* private window */ }
+  try {
+    await fetchLook(look);
+    if (mine !== turnstile) return;
+    fig?.dispose();
+    fig = null;
+    const old = $<HTMLCanvasElement>('c');
+    const canvas = old.cloneNode() as HTMLCanvasElement;
+    old.replaceWith(canvas);
+    const next = await createStage(canvas, look, (n) => FILES[n]!);
+    if (mine !== turnstile) return next.dispose();
+    fig = next;
+    (window as unknown as { fig: Figure }).fig = next;
+    $('load').hidden = true;
+    ready(true);
+  } catch (e) {
+    console.error(e);
+    if (mine === turnstile) $('load').textContent = 'A karakter nem töltődött be. Ehhez WebGL kell a böngészőben.';
+  }
+}
+let first: Look = 'f';
+try { if (localStorage.getItem('ch:look') === 'm') first = 'm'; } catch { /* private window */ }
+for (const k of ['f', 'm'] as const) $<HTMLInputElement>(`look-${k}`).onchange = () => void pick(k);
+$<HTMLInputElement>(`look-${first}`).checked = true;
 // Let the page paint before the heavy work.
-requestAnimationFrame(() => setTimeout(() => {
-  createStage($<HTMLCanvasElement>('c'), (n) => FILES[n]!)
-    .then((f) => { fig = f; (window as unknown as { fig: Figure }).fig = f; $('load').hidden = true; SCENES.forEach((_, i) => { $<HTMLButtonElement>(`try${i}`).disabled = false; }); })
-    .catch((e: unknown) => { console.error(e); $('load').textContent = 'A 3D jelenet nem töltődött be. Ehhez WebGL kell a böngészőben.'; });
-}, 50));
+requestAnimationFrame(() => setTimeout(() => void pick(first), 50));

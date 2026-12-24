@@ -3,7 +3,7 @@ from PIL import Image
 from scipy.ndimage import map_coordinates,gaussian_filter,distance_transform_edt
 from scipy.spatial import cKDTree
 import scipy.sparse as sp; from scipy.sparse.csgraph import dijkstra
-part=sys.argv[1]; PI=['head','hands','body'].index(part); SZ=dict(head=(2048,2048),hands=(2048,1024),body=(1024,1024))[part]
+part=sys.argv[1]; SEX=os.environ.get('SEX','male'); PI=['head','hands','body'].index(part); SZ=dict(head=(2048,2048),hands=(2048,1024),body=(1024,1024))[part]
 s=pickle.load(open('surf.pkl','rb')); V,F,C,arr=s['V'],s['F'],s['C'],s['arr']; wd,ht=SZ; t0=time.time()
 u0,v0,u1,v1=s['box'][part]; on=s['part']==PI; Fp=F[on]; Cp=(C[on]-[u0,v0])/[u1-u0,v1-v0]; Cp=Cp*[wd,-ht]+[0,ht]
 # rasterise position into the texture
@@ -25,7 +25,7 @@ def fbm(p,f,o=0,n=4): return sum(noise(p,f*2.03**i,o+i*7.3)*.5**i for i in range
 def ss(a,b,x): t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
 def mx(a,b,t): return a*(1-t[...,None])+np.asarray(b)*t[...,None]
 crop=lambda n:np.asarray(Image.open(os.environ['MH_ASSETS']+'/textures/'+n).convert('RGB').crop((round(u0*2048),round((1-v1)*2048),round(u1*2048),round((1-v0)*2048))).resize(SZ,Image.LANCZOS)).astype('f4')/255
-young,old=crop('skin_young_caucasian_male.jpg'),crop('skin_old_caucasian_male.jpg')
+young,old=crop(f'skin_young_caucasian_{SEX}.jpg'),crop(f'skin_old_caucasian_{SEX}.jpg')
 young=young[near[0],near[1]]; old=old[near[0],near[1]]
 # ---- veins: shortest-path trees over the surface merge the way vessels do
 nV=len(V); e=np.concatenate([F[:,[i,(i+1)%4]] for i in range(4)]+[F[:,[0,2]],F[:,[1,3]]]); ln=np.linalg.norm(V[e[:,0]]-V[e[:,1]],axis=1)
@@ -55,7 +55,7 @@ hH=.0022*pore+.0010*noise(P,110,2)
 E=np.stack(s['eye']); mo=s['mouth']; de=np.minimum(*[np.sqrt((x-e[0])**2+((y-e[1])*1.15)**2+((z-e[2])*.6)**2) for e in E])
 if part=='head':
     nose=np.exp(-(x**2+(y-7.0)**2+(z-1.8)**2)/.03); chk=np.exp(-((np.abs(x)-.42)**2+(y-6.95)**2)/.05)*front; hum=hum*(1-(.10*nose+.07*chk)[...,None]*np.array([.1,1,1]))
-    beard=ss(6.95,6.75,y+.35*np.abs(x)*0)*front*ss(5.95,6.2,y)*(1-ss(.0,.09,.13-np.hypot(x/1.5,(y-mo[1]+.03)*1.6))); st=ss(.60,.76,noise(P,60,40))*.6+.25; hum=hum*(1-(beard*st*.42)[...,None]*np.array([.9,.95,1.]))
+    beard=(SEX=='male')*ss(6.95,6.75,y+.35*np.abs(x)*0)*front*ss(5.95,6.2,y)*(1-ss(.0,.09,.13-np.hypot(x/1.5,(y-mo[1]+.03)*1.6))); st=ss(.60,.76,noise(P,60,40))*.6+.25; hum=hum*(1-(beard*st*.42)[...,None]*np.array([.9,.95,1.]))
     hum=mx(hum,hum*np.array([.82,.70,.70]),.5*ss(.34,.18,de))
 # ---- the dead skin
 g=(.55*old+.45*young); gg=g@np.array([.35,.5,.15]); L=np.clip((gg-.62)*1.35+.60,0,1)
@@ -71,7 +71,8 @@ if part=='head':
     lip=ss(1.15,.75,np.hypot(x/.36,(y-mo[1]+.03)/.125))*ss(.85,1.05,z); dead=mx(dead,np.array([.13,.07,.075])*(.7+.8*n3[...,None]),lip*.85); hZ-=.010*lip*ss(.55,.7,noise(P*np.array([3.,.6,1]),11))
 def wound(c,r,o,sq=(1,1,1)):
     q=(P-np.array(c))/np.array(sq); d=np.linalg.norm(q,axis=-1)/r+(fbm(P,5.5,o,4)-.5)*1.5; return d
-W=[((.52,6.62,1.25),.24,5,(1,.75,1)),((-.36,7.92,1.3),.17,15,(1.5,.55,1)),((-.72,7.05,.75),.13,25,(1,1,1)),((.35,5.95,.55),.17,35,(1,1.3,1)),((.15,8.25,.9),.16,65,(1,1,1.4))] if part=='head' else [((-4.45,2.0,2.35),.12,5,(1,1,1)),((-3.4,3.2,.65),.22,55,(.7,1.5,.7)),((-1.9,4.8,.35),.2,75,(1,1,1)),((3.5,3.2,.7),.25,85,(1,1,1)),((4.5,2.05,2.4),.1,95,(1,1,1))]
+W=([((-.50,6.66,1.2),.25,6,(.8,1.,1)),((.40,7.88,1.25),.19,17,(1.3,.6,1)),((.66,7.0,.8),.12,27,(1,1,1))] if SEX=='female' else [((.52,6.62,1.25),.24,5,(1,.75,1)),((-.36,7.92,1.3),.17,15,(1.5,.55,1)),((-.72,7.05,.75),.13,25,(1,1,1))])+[((.35,5.95,.55),.17,35,(1,1.3,1)),((.15,8.25,.9),.16,65,(1,1,1.4))]
+if part!='head': W=[((-4.45,2.0,2.35),.12,5,(1,1,1)),((-3.4,3.2,.65),.22,55,(.7,1.5,.7)),((-1.9,4.8,.35),.2,75,(1,1,1)),((3.5,3.2,.7),.25,85,(1,1,1)),((4.5,2.05,2.4),.1,95,(1,1,1))]
 for c,r,o,sq in W:
     d=wound(c,r,o,sq); rim=ss(1.5,1.05,d)*ss(.8,1.02,d); ins=ss(1.02,.86,d); deep=ss(.75,.3,d); fib=noise(P*np.array([1,.25,1]),30,o)
     dead=mx(dead,np.array([.30,.13,.12]),.7*ss(1.9,1.0,d)); dead=mx(dead,np.stack([.30+.22*fib,.035+.05*fib,.03+.04*fib],-1),ins); dead=mx(dead,np.array([.075,.008,.01]),deep*.85)
@@ -93,7 +94,7 @@ def nrm(h,k):
 def lum(im): return gaussian_filter(im@np.array([.3,.6,.1]),1.2)
 hH=hH+.035*(lum(young)-gaussian_filter(lum(young),14)); hZ=hZ+.05*(lum(old)-gaussian_filter(lum(old),14))
 sv=lambda a,n,q=86,sz=None:(lambda im:(im.resize(sz,Image.LANCZOS) if sz else im).save(f'out/{part}_{n}.webp',quality=q,method=4))(Image.fromarray((np.clip(a,0,1)*255+.5).astype('u1')))
-import os; os.makedirs('out',exist_ok=True); H2=(wd//2,ht//2)
+os.makedirs('out',exist_ok=True); H2=(wd//2,ht//2)
 sv(hum,'a',84); sv(dead,'z',84); sv(nrm(hH,1.)*.5+.5,'an',88,H2 if part!='body' else None); sv(nrm(hZ,1.)*.5+.5,'zn',90)
 rough=np.clip(.62-.10*pore+.12*n3-.42*wet-.34*blood-.10*crack,0.12,1); edge=np.clip((AR-0)/16.+(fbm(P,2.6,13,4)-.5)*.10-.05*v1,0,1)
 sv(np.stack([edge,vein,rough],-1),'m',90,H2 if part!='body' else None); print(part,'done',round(time.time()-t0,1))

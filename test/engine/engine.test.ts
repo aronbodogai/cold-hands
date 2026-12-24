@@ -125,6 +125,15 @@ describe('rounds and ending', () => {
   });
 });
 
+describe('looks', () => {
+  it('lets a player pick a person in the lobby only, and keeps it for the rematch', () => {
+    let s = run(createGame(1), { t: 'join', id: 'A', name: 'P', kind: 'human', look: 'm' });
+    s = run(s, { t: 'look', id: 'A', look: 'f' });
+    expect(project(s, { role: 'tv' }).seats[0]?.look).toBe('f');
+    expect(apply(start(), { t: 'look', id: 'A', look: 'f' }, now)).toMatchObject({ code: 'WRONG_PHASE' });
+  });
+});
+
 describe('bots and hidden roles', () => {
   it('plays to the end with bots, replays exactly, and shows no role before the end', () => {
     const play = () => {

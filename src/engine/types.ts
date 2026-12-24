@@ -14,10 +14,15 @@ export const LANGS = ['en', 'hu'] as const;
 export type Lang = (typeof LANGS)[number];
 export type SeatKind = 'human' | 'bot' | 'agent';
 
+/** The person a player sees in their own scenes. Free to pick; it says nothing about the role. */
+export const LOOKS = ['m', 'f'] as const;
+export type Look = (typeof LOOKS)[number];
+
 export interface Seat {
   id: string;
   name: string;
   kind: SeatKind;
+  look: Look;
 }
 
 export type Outcome = 'point' | 'infected' | 'gotInfected' | 'nothing' | 'missed' | 'cured';
@@ -89,7 +94,8 @@ export interface GameState {
 }
 
 export type Action =
-  | { t: 'join'; id: string; name: string; kind: SeatKind }
+  | { t: 'join'; id: string; name: string; kind: SeatKind; look?: Look }
+  | { t: 'look'; id: string; look: Look }
   | { t: 'leave'; id: string }
   | { t: 'lang'; lang: Lang }
   | { t: 'agents'; allowed: boolean }
