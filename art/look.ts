@@ -1,4 +1,7 @@
-import { ACT_SECONDS, createFigure, preload, type Act, type Figure } from '../src/client/figure';
+import { createStage, SECONDS, type Act } from '../src/client/figure/stage';
+
+type Figure = Awaited<ReturnType<typeof createStage>>;
+declare const FILES: Record<string, string>;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const icon = (n: string) => `<svg aria-hidden="true"><use href="#${n}"/></svg>`;
@@ -21,8 +24,13 @@ $('people').innerHTML = [['Bence', 1], ['Dóri', 0], ['Márk', 0], ['Zsófi', 1]
 const covered = () => { $('role').innerHTML = `${icon('eye')}<span><b>A szereped</b><span class="dim">Tartsd nyomva, hogy lásd</span></span>`; };
 covered();
 
+let since = 0;
 function cover(): void {
   clearTimeout(timer);
+  fig?.stop();
+  // Whoever lets go halfway sees the outcome at once the next time.
+  if (since && performance.now() - since > 1500) seen = true;
+  since = 0;
   over.classList.remove('show');
   $('title').textContent = scene.head;
   $('text').textContent = 'Takard el a kijelzőt a többiek elől.';
@@ -30,15 +38,16 @@ function cover(): void {
 function reveal(): void {
   if (over.classList.contains('show')) return;
   over.classList.add('show');
+  since = performance.now();
   $('title').textContent = '';
   $('text').textContent = '';
-  if (still) fig?.still(scene.rest, 1);
+  if (still) fig?.still(scene.rest, 6);
   else fig?.play(seen ? scene.rest : scene.act);
   timer = window.setTimeout(() => {
     seen = true;
     $('title').textContent = scene.title;
     $('text').textContent = scene.text;
-  }, still || seen ? 0 : scene.act === 'human' ? 900 : (ACT_SECONDS - 1) * 1000);
+  }, still || seen ? 0 : SECONDS[scene.act] * 1000);
 }
 function open(i: number): void {
   scene = SCENES[i]!;
@@ -57,7 +66,7 @@ function holdable(el: HTMLElement, down: () => void, up: () => void): void {
 }
 holdable($('hold'), reveal, cover);
 holdable($('role'), () => { $('role').innerHTML = `${icon('human')}<span><b>Ember, 2 pont</b><span class="dim">Utoljára: Bence is ember volt</span></span>`; }, covered);
-const close = () => { cover(); over.hidden = true; fig?.still('human', 0); back?.focus(); };
+const close = () => { cover(); over.hidden = true; fig?.stop(); back?.focus(); };
 $('close').onclick = close;
 over.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') close();
@@ -69,7 +78,9 @@ SCENES.forEach((_, i) => { $(`try${i}`).onclick = () => open(i); });
 let left = 222;
 setInterval(() => { left = left > 0 ? left - 1 : 300; $('clock').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; }, 1000);
 
-preload()
-  .then(() => createFigure($<HTMLCanvasElement>('c')))
-  .then((f) => { fig = f; $('load').hidden = true; SCENES.forEach((_, i) => { $<HTMLButtonElement>(`try${i}`).disabled = false; }); })
-  .catch(() => { $('load').textContent = 'A 3D fej nem töltődött be. Ehhez WebGL kell a böngészőben.'; });
+// Let the page paint before the heavy work.
+requestAnimationFrame(() => setTimeout(() => {
+  createStage($<HTMLCanvasElement>('c'), (n) => FILES[n]!)
+    .then((f) => { fig = f; (window as unknown as { fig: Figure }).fig = f; $('load').hidden = true; SCENES.forEach((_, i) => { $<HTMLButtonElement>(`try${i}`).disabled = false; }); })
+    .catch((e: unknown) => { console.error(e); $('load').textContent = 'A 3D jelenet nem töltődött be. Ehhez WebGL kell a böngészőben.'; });
+}, 50));

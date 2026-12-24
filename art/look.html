@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Cold Hands látványterv</title>
-<meta name="claude:search" content="Interactive look preview of Cold Hands, a dark zombie party game for phones. Press and hold to see a 3D head turn into a zombie, stay human, or be cured with an antidote syringe. Shows the round screen with timer, hidden role card, player list and icons.">
+<meta name="claude:search" content="Interactive look preview of Cold Hands, a dark zombie party game for phones. Press and hold to watch a realistic 3D person turn into a zombie, stay human, or be cured with an antidote syringe. Shows the round screen with timer, hidden role card, player list and icons.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -61,9 +61,9 @@ li span{flex:1;font-weight:500}li em{font-style:normal;color:var(--dim);display:
 <div class="wrap">
   <section class="try">
     <h1 style="font-size:32px">Cold Hands látványterv</h1>
-    <p>Válassz egy érintést, aztán tartsd nyomva az alsó gombot. Kitalált nevek és adatok.</p>
+    <p>Válassz egy érintést, aztán tartsd végig nyomva az alsó gombot, az átalakulás 7 másodperc. Kitalált nevek és adatok.</p>
     <div class="row" id="tries"></div>
-    <p id="load" role="status">A 3D fej betöltése…</p>
+    <p id="load" role="status">A 3D jelenet betöltése…</p>
   </section>
   <header><div><h2>2. kör a 3-ból</h2><p class="dim">Még 4 játékosnak kell érintés</p></div><div class="num" id="clock">3:42</div></header>
   <button class="role" id="role"></button>
@@ -76,6 +76,7 @@ li span{flex:1;font-weight:500}li em{font-style:normal;color:var(--dim);display:
   <div class="msg" aria-live="polite"><h2 id="title"></h2><p id="text"></p></div>
   <div class="keys"><button id="hold"><svg><use href="#eye"/></svg>Tartsd nyomva, és nézd meg</button><button id="close">Kész</button></div>
 </div>
+<script src="figure.js"></script>
 <script src="look.js"></script>
 </body>
 </html>
