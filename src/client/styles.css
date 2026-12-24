@@ -69,3 +69,4 @@ dialog{border:1px solid var(--line);border-radius:18px;background:var(--bg);colo
 .front{--w:min(100vw,480px);background:linear-gradient(transparent calc(var(--w)*.35),var(--bg) calc(var(--w)*.84)),url(/figure/f/portrait.jpg) 50% 0/100% auto no-repeat}
 .join input::placeholder{text-transform:none;letter-spacing:0}.wrap>nav{display:flex;justify-content:flex-end;margin:-8px -8px 0}
 .tv .code{font-size:clamp(70px,10vw,200px)}.tv-pair .chips{justify-content:flex-start}
+.tv .count{gap:14vw;font-size:clamp(24px,2.6vw,48px)}.tv small,.tv .list em{font-size:.75em}.tv .pts{font-size:1.7em;width:1.4em}.tv details{display:none}
