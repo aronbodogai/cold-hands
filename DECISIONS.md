@@ -6,18 +6,16 @@ Choices made where `GAME_RULES.md` was silent, ambiguous or could not be followe
 
 ### 2026-12-24 — first version
 
-- **Two seats, English name, English and Hungarian (owner's call).** The host picks the room language in the lobby; a new room starts in the host's device language.
-- **Icons with the colours (owner's call):** blue circle for even, orange triangle for odd, the same on every tile of a colour.
-- **Tile counts and colour history stay visible (owner's call):** how many black and white tiles the opponent has left, never which numbers.
-- **No branch protection yet (owner's call).** Workers Builds deploys `main`.
-- **NFR-PERF-1 relaxed to 500 ms** (GAME_RULES §7). **NFR-GAME-1 and NFR-GAME-2 added** (GAME_RULES §5, §4.2).
-- **One dark theme.** Black and white tiles both need a mid-dark ground to stand out, so there is no light theme. This departs from the inherited dark and light pair and follows the approved mockups.
-- **Bots answer after 1.8 seconds,** so a round stays readable.
-- **Leaving during the last result does not turn a decided match into a forfeit.** Leaving at any other point after Start forfeits.
-- **A rematch gets a fresh seed.** The finished match can be exported with its seed, which would otherwise predict bot and timeout tiles in the next one.
-- **Viewer limits count connected screens:** 8 spectators and 4 TVs.
-- **TV pairing built (owner's call):** the lobby's "Add a TV" button scans the code on the TV, following NFR-UX-13. Decoding uses the bundled `jsQR`, because Safari has no built-in QR decoder. A TV's QR code works once and expires after 12 hours. The typed fallback is the room code, entered on the TV, instead of a separate 6-digit code.
-- **Not in the first version:** narration and the animated walkthrough (the rules open as text with a drawn example), user reports, offline LAN packaging, public MCP sign-in (`/mcp` answers 401 in production) and Korean.
+- **Realistic 3D transformation in three.js (owner's call),** only in this game for now; whether other games get one is decided after the playtest.
+- **A woman or a man to pick (owner's call).** The pick says nothing about the role.
+- **Discreet secrets (owner's call):** same screen for everyone, a warning before a secret and at the end of every round. The full-colour transformation therefore plays only after the game.
+- **Public repository (owner's call).**
+- **A touch is a scanned code or a request the other accepts,** so it also works without a camera, and with bots.
+- **The antidote button is always there and never wasted.** Hiding or disabling it would show who used it.
+- **Updates are numbered per viewer.** A shared counter would tell everyone that something secret had just happened.
+- **Rule numbers changed for shorter rounds:** see "Adapted" in GAME_RULES.
+- **Later (owner's call):** ranked play with registration and a quick game finder, built on existing solutions after the base game.
+- **Not in the first version:** narration, the animated walkthrough, user reports, offline LAN packaging and public MCP sign-in (`/mcp` answers 401 in production).
 
 ## Inherited from the template (2026-12-03)
 

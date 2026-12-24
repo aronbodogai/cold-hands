@@ -1,13 +1,13 @@
 {
   "$comment": "Derived from GAME_RULES.md by the new-game skill. Every value here fills a placeholder in nfr/BASELINE.md. nfrOverrides and nfrAdditions let the game rules overrule the baseline; each needs a reason that cites GAME_RULES.md.",
-  "name": "Even Odds",
-  "slug": "even-odds",
-  "domain": "even-odds.aroncreates.com",
-  "inspiration": "Black & White, The Genius",
+  "name": "Cold Hands",
+  "slug": "cold-hands",
+  "domain": "cold-hands.aroncreates.com",
+  "inspiration": "Zombie Game, The Genius",
   "stage": 1,
   "players": {
-    "min": 2,
-    "max": 2
+    "min": 5,
+    "max": 12
   },
   "spectators": {
     "max": 8
@@ -17,10 +17,10 @@
     "max": 4
   },
   "rounds": {
-    "count": 9,
-    "hardCap": 18
+    "count": 3,
+    "hardCap": 3
   },
-  "maxGameHours": 0.42,
+  "maxGameHours": 0.8,
   "lobbyIdleMinutes": 30,
   "timing": "turn-based",
   "latencyP95Ms": 500,
@@ -33,9 +33,7 @@
       "en",
       "hu"
     ],
-    "optional": [
-      "ko"
-    ]
+    "optional": []
   },
   "gameLanguageLock": true,
   "narration": true,
@@ -51,23 +49,23 @@
   "nfrOverrides": {
     "NFR-PERF-1": {
       "target": "p95 ≤ 500 ms",
-      "reason": "GAME_RULES §3 and §7: turns are 30 seconds and speed doesn't affect the result"
+      "reason": "GAME_RULES §8: rounds last minutes and speed doesn't decide the result"
     }
   },
   "nfrAdditions": [
     {
       "id": "NFR-GAME-1",
-      "requirement": "Played numbers stay hidden until the match ends",
-      "target": "No number reaches another seat, the host, a spectator or a TV before the match ends, a replay included",
+      "requirement": "Nobody learns who is a zombie from the network",
+      "target": "No role, point, antidote or infection of another player reaches a seat, the host, a spectator or a TV before the game ends, and nobody else's update count changes because of one",
       "check": "Leak test over every engine projection, and a scan of every WebSocket frame and MCP response per viewer role",
-      "reason": "GAME_RULES §5 and §7: the hidden numbers are the whole game"
+      "reason": "GAME_RULES §5: the hidden roles are the whole game"
     },
     {
       "id": "NFR-GAME-2",
-      "requirement": "Timed-out turns reveal nothing",
-      "target": "The server plays a uniformly random remaining tile and shows everyone only the colour and that time ran out",
-      "check": "Engine test for the flag, the hidden number and the spread over all nine tiles",
-      "reason": "GAME_RULES §4.2 and §7: a predictable fallback tile would leak"
+      "requirement": "Nobody learns who is a zombie from a neighbour's screen",
+      "target": "The covered screen is identical for every outcome; a secret shows only while a button is held, without colour, and every new result takes equally long",
+      "check": "Browser test comparing the covered screens across outcomes, and equal reveal times",
+      "reason": "GAME_RULES §5: owner's call"
     }
   ]
 }

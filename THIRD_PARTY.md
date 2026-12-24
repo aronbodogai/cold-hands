@@ -20,6 +20,7 @@ The table covers npm packages in the pinned lockfile, including development and 
 | @cloudflare/workerd-windows-64@1.20261127.1 | Apache-2.0 |
 | @cloudflare/workers-utils@0.58.0 | MIT OR Apache-2.0 |
 | @cspotcode/source-map-support@0.8.1 | MIT |
+| @dimforge/rapier3d-compat@0.21.0 | Apache-2.0 |
 | @emnapi/core@2.0.0-beta.2 | MIT |
 | @emnapi/runtime@1.11.3 | MIT |
 | @emnapi/runtime@2.0.0-beta.2 | MIT |
@@ -107,6 +108,7 @@ The table covers npm packages in the pinned lockfile, including development and 
 | @rolldown/pluginutils@1.1.1 | MIT |
 | @sindresorhus/is@7.2.0 | MIT |
 | @speed-highlight/core@1.2.24 | CC0-1.0 |
+| @tweenjs/tween.js@23.1.3 | MIT |
 | @tybys/wasm-util@0.10.5 | MIT |
 | @types/chai@5.2.3 | MIT |
 | @types/deep-eql@4.0.2 | MIT |
@@ -116,6 +118,9 @@ The table covers npm packages in the pinned lockfile, including development and 
 | @types/node@26.6.11 | MIT |
 | @types/react-dom@19.3.0 | MIT |
 | @types/react@19.3.0 | MIT |
+| @types/stats.js@0.17.4 | MIT |
+| @types/three@0.188.0 | MIT |
+| @types/webxr@0.5.24 | MIT |
 | @types/yargs-parser@21.0.3 | MIT |
 | @types/yargs@17.0.24 | MIT |
 | @typescript/typescript-aix-ppc64@7.0.2 | Apache-2.0 |
@@ -194,6 +199,7 @@ The table covers npm packages in the pinned lockfile, including development and 
 | fast-deep-equal@3.1.3 | MIT |
 | fast-uri@3.1.9 | BSD-3-Clause |
 | fdir@6.5.0 | MIT |
+| fflate@0.8.4 | MIT |
 | finalhandler@2.1.1 | MIT |
 | form-data-encoder@1.7.2 | MIT |
 | form-data@4.0.6 | MIT |
@@ -238,6 +244,7 @@ The table covers npm packages in the pinned lockfile, including development and 
 | math-intrinsics@1.1.0 | MIT |
 | media-typer@1.1.1 | MIT |
 | merge-descriptors@2.0.0 | MIT |
+| meshoptimizer@1.1.1 | MIT |
 | mime-db@1.52.0 | MIT |
 | mime-db@1.54.0 | MIT |
 | mime-types@2.1.35 | MIT |
@@ -290,6 +297,7 @@ The table covers npm packages in the pinned lockfile, including development and 
 | statuses@2.0.2 | MIT |
 | std-env@4.3.0 | MIT |
 | supports-color@10.2.2 | MIT |
+| three@0.188.0 | MIT |
 | tinybench@6.2.5 | MIT |
 | tinyexec@1.4.0 | MIT |
 | tinyglobby@0.2.17 | MIT |
@@ -323,3 +331,11 @@ The table covers npm packages in the pinned lockfile, including development and 
 | youch@4.1.0-beta.10 | MIT |
 | zod-to-json-schema@3.25.2 | ISC |
 | zod@4.6.7 | MIT |
+
+## Character assets
+
+The two people in `public/figure` are derived from MakeHuman (http://www.makehumancommunity.org), released under CC0 1.0 by Data Collection AB, Joel Palmius and Jonas Hauquier, with clothes and hair from community asset packs, also CC0 1.0, by Margaret Toigo, Elvaerwyn, culturalibre, RehmanPolanski, aethelraed, mindfront and wdg. Taken from the npm package ara3d-data 1.4.0. The dead skin is our own work. `art/person` rebuilds them.
+
+## Fonts
+
+Barlow and Barlow Condensed, copyright 2017 The Barlow Project Authors, SIL Open Font License 1.1.
