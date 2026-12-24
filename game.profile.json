@@ -50,6 +50,10 @@
     "NFR-PERF-1": {
       "target": "p95 ≤ 500 ms",
       "reason": "GAME_RULES §8: rounds last minutes and speed doesn't decide the result"
+    },
+    "NFR-SEC-7": {
+      "target": "Per IP (or agent account): ≤ 10 rooms per hour, ≤ 40 joins per minute, ≤ 3 open rooms; empty lobbies close after 30 minutes",
+      "reason": "GAME_RULES §2: up to 12 people join at once from one home network"
     }
   },
   "nfrAdditions": [

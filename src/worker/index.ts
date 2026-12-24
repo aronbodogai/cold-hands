@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LANGS } from '../engine';
+import { LANGS, LOOKS } from '../engine';
 import { rulesText } from '../shared/i18n';
 import { ROOM_CODE, TOKEN, TV_ID } from '../shared/protocol';
 import { handleMcp } from './mcp';
@@ -11,7 +11,8 @@ export { Room } from './room';
 export { Limiter } from './limiter';
 export { Pairing } from './pairing';
 
-const JoinBody = z.object({ name: z.string().min(1).max(20) });
+const CreateBody = z.object({ lang: z.enum(LANGS).optional() });
+const JoinBody = z.object({ name: z.string().min(1).max(20), look: z.enum(LOOKS).optional() });
 const ExportBody = z.object({ token: z.string().max(64) });
 const WatchBody = z.object({ as: z.enum(['spectator', 'tv']) });
 
@@ -44,7 +45,8 @@ export default {
     }
 
     if (path === '/api/rooms' && request.method === 'POST') {
-      const r = await createRoom(env, clientIp(request));
+      const b = await body(request, CreateBody);
+      const r = await createRoom(env, clientIp(request), b?.lang);
       return json(r, r.ok ? 200 : 429);
     }
 
@@ -77,7 +79,7 @@ export default {
         const b = await body(request, JoinBody);
         if (!b) return json({ ok: false, code: 'BAD_MESSAGE' }, 400);
         if (!(await mayJoin(env, clientIp(request)))) return json({ ok: false, code: 'RATE_LIMITED' }, 429);
-        const r = await stub.joinSeat(b.name, 'human');
+        const r = await stub.joinSeat(b.name, 'human', b.look);
         return json(r, r.ok ? 200 : 400);
       }
       if (m[2] === 'export') {

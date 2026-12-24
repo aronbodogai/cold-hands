@@ -51,6 +51,8 @@ The table covers npm packages in the pinned lockfile, including development and 
 | @esbuild/win32-arm64@0.28.2 | MIT |
 | @esbuild/win32-ia32@0.28.2 | MIT |
 | @esbuild/win32-x64@0.28.2 | MIT |
+| @fontsource/barlow-condensed@5.3.1 | OFL-1.1 |
+| @fontsource/barlow@5.3.1 | OFL-1.1 |
 | @hono/node-server@2.1.11 | MIT |
 | @img/colour@1.1.0 | MIT |
 | @img/sharp-darwin-arm64@0.35.5 | Apache-2.0 |

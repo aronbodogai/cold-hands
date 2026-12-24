@@ -56,7 +56,7 @@ Precedence: **GAME_RULES.md** overrules the overrides in `game.profile.json`, wh
 | NFR-SEC-4 | LAN exposure | Dev server binds to the LAN only while a party runs; nothing on a public interface | `--host` flag documented; firewall check |
 | NFR-SEC-5 | Secrets | API keys only in ignored `.dev.vars`, the OS keychain or GitHub/Cloudflare secrets | TruffleHog in the local gate and CI |
 | NFR-SEC-6 | Personal data | Only a display name is collected, plus what a player chooses to send in a problem report; no analytics or third-party trackers | Network tab shows no outside requests during a game |
-| NFR-SEC-7 | Spam limits | Per IP (or agent account): ≤ 10 rooms per hour, ≤ 10 joins per minute, ≤ 3 open rooms; empty lobbies close after 30 minutes | Script that loops creates and joins is refused past each limit |
+| NFR-SEC-7 † | Spam limits | Per IP (or agent account): ≤ 10 rooms per hour, ≤ 40 joins per minute, ≤ 3 open rooms; empty lobbies close after 30 minutes | Script that loops creates and joins is refused past each limit |
 | NFR-SEC-8 | Content security policy | The browser may run scripts from, and connect to, only the hosts the game needs; by default that is its own origin | Read the response headers; play a full game with no policy errors in the console |
 | NFR-SEC-9 | Player text | Display names and any other text from players or agents are never rendered as HTML | Search check in the quality gate; join with a name that contains HTML |
 
@@ -213,5 +213,6 @@ Rows marked † differ from the baseline.
 | ID | Change | Reason |
 | --- | --- | --- |
 | NFR-PERF-1 | Changed | GAME_RULES §8: rounds last minutes and speed doesn't decide the result |
+| NFR-SEC-7 | Changed | GAME_RULES §2: up to 12 people join at once from one home network |
 | NFR-GAME-1 | Added | GAME_RULES §5: the hidden roles are the whole game |
 | NFR-GAME-2 | Added | GAME_RULES §5: owner's call |

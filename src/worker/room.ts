@@ -2,16 +2,16 @@ import { DurableObject } from 'cloudflare:workers';
 import {
   apply,
   createGame,
-  MAX_GAME_MS,
+  nextAt,
   project,
   type Action,
   type GameState,
-  type Viewer,
+  type Lang,
+  type Look,
 } from '../engine';
-import { catalogs } from '../shared/i18n';
+import { BOT_NAMES } from '../shared/bots';
 import {
   ClientMessageSchema,
-  HOST_ONLY,
   PLAYER_ONLY,
   type ErrorCode,
   type RoomView,
@@ -21,6 +21,18 @@ import {
 } from '../shared/protocol';
 import { limiterFor } from './limiter';
 import { hashToken, newToken, randomHex, randomSeed } from './tokens';
+
+/** Short fingerprint of a view; only used to notice that it changed. */
+function fingerprint(s: string): number {
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  return 4294967296 * (2097151 & (b ^ (b >>> 16))) + ((a ^ (a >>> 13)) >>> 0);
+}
 
 export type Identity =
   | { role: 'host' }
@@ -64,6 +76,8 @@ export class Room extends DurableObject<Env> {
   private creatorIp = '';
   private state: GameState | null = null;
   private tokens = new Map<string, TokenRecord>();
+  /** Per viewer (seat or role): how often their own view changed. */
+  private versions = new Map<string, { v: number; print: number }>();
   private lastActivity = 0;
   private waiters = new Set<() => void>();
   private rate = new Map<string, number[]>();
@@ -78,13 +92,14 @@ export class Room extends DurableObject<Env> {
       this.creatorIp = (await this.ctx.storage.get<string>('creatorIp')) ?? '';
       this.state = (await this.ctx.storage.get<GameState>('state')) ?? null;
       this.tokens = new Map(Object.entries((await this.ctx.storage.get<Record<string, TokenRecord>>('tokens')) ?? {}));
+      this.versions = new Map(Object.entries((await this.ctx.storage.get<Record<string, { v: number; print: number }>>('versions')) ?? {}));
       this.lastActivity = (await this.ctx.storage.get<number>('lastActivity')) ?? Date.now();
     });
   }
 
   // ---- RPC used by the Worker (HTTP API and /mcp) ----
 
-  async init(code: string, creatorIp: string): Promise<{ hostToken: string } | null> {
+  async init(code: string, creatorIp: string, lang: Lang = 'en'): Promise<{ hostToken: string } | null> {
     if (this.state) return null;
     this.code = code;
     this.creatorIp = creatorIp;
@@ -93,19 +108,21 @@ export class Room extends DurableObject<Env> {
     const hostToken = newToken(code);
     this.tokens.set(await hashToken(hostToken), { identity: { role: 'host' }, lastSeq: 0 });
     await this.persist(null);
+    if (lang !== 'en') await this.commit({ t: 'lang', lang });
     return { hostToken };
   }
 
-  async joinSeat(name: string, kind: 'human' | 'agent'): Promise<RoomResult<{ token: string; seatId: string; view: RoomView }>> {
+  async joinSeat(name: string, kind: 'human' | 'agent', look?: Look): Promise<RoomResult<{ token: string; seatId: string; view: RoomView }>> {
     if (!this.state) return err('NO_ROOM');
     const seatId = `S${randomHex(3)}`;
-    const r = await this.commit({ t: 'join', id: seatId, name, kind });
+    const r = await this.commit({ t: 'join', id: seatId, name, kind, ...(look ? { look } : {}) });
     if (!r.ok) return r;
     const token = newToken(this.code);
     const identity: Identity = { role: 'player', seatId };
     this.tokens.set(await hashToken(token), { identity, lastSeq: 0 });
-    await this.ctx.storage.put('tokens', Object.fromEntries(this.tokens));
-    return { ok: true, token, seatId, view: this.view(identity) };
+    const view = this.view(identity);
+    await this.saveTokens();
+    return { ok: true, token, seatId, view };
   }
 
   async watch(role: 'spectator' | 'tv'): Promise<RoomResult<{ token: string; view: RoomView }>> {
@@ -117,8 +134,9 @@ export class Room extends DurableObject<Env> {
     const token = newToken(this.code);
     const identity: Identity = { role };
     this.tokens.set(await hashToken(token), { identity, lastSeq: 0 });
-    await this.ctx.storage.put('tokens', Object.fromEntries(this.tokens));
-    return { ok: true, token, view: this.view(identity) };
+    const view = this.view(identity);
+    await this.saveTokens();
+    return { ok: true, token, view };
   }
 
   /** The host lets a scanned TV in (NFR-UX-13). */
@@ -146,12 +164,12 @@ export class Room extends DurableObject<Env> {
   }
 
   /** Returns as soon as the viewer's state version passes `since`, or after 30 s (NFR-MCP-4). */
-  async waitForChange(token: string, since: number, timeoutMs = WAIT_MAX_MS, untilPhaseChange = false): Promise<RoomResult<{ view: RoomView; changed: boolean }>> {
+  async waitForChange(token: string, since: number, timeoutMs = WAIT_MAX_MS): Promise<RoomResult<{ view: RoomView; changed: boolean }>> {
     const id = await this.identify(token);
     if (!id || !this.state) return err('BAD_TOKEN');
-    const start = `${this.state.phase}:${this.state.game}:${this.state.round}`;
     const end = Date.now() + Math.min(Math.max(timeoutMs, 0), WAIT_MAX_MS);
-    const ready = () => this.state !== null && this.state.version > since && (!untilPhaseChange || `${this.state.phase}:${this.state.game}:${this.state.round}` !== start);
+    const identity = id.record.identity;
+    const ready = () => this.state === null || this.view(identity).version > since;
     while (!ready() && Date.now() < end) {
       await new Promise<void>((resolve) => {
         const done = () => {
@@ -163,7 +181,8 @@ export class Room extends DurableObject<Env> {
         this.waiters.add(done);
       });
     }
-    const view = this.view(id.record.identity);
+    if (!this.state) return err('NO_ROOM');
+    const view = this.view(identity);
     return { ok: true, view, changed: view.version > since };
   }
 
@@ -262,17 +281,27 @@ export class Room extends DurableObject<Env> {
     // Retries apply once: ignore any seq at or below the last applied one (inherited decision).
     if (msg.seq <= record.lastSeq) return { ok: true };
     const identity = record.identity;
-    if (HOST_ONLY.has(msg.type) && identity.role !== 'host') return err('NOT_ALLOWED', { role: 'host' });
-    if (PLAYER_ONLY.has(msg.type) && identity.role !== 'player') return err('NOT_ALLOWED', { role: 'player' });
+    if (identity.role !== (PLAYER_ONLY.has(msg.type) ? 'player' : 'host')) return err('NOT_ALLOWED');
     const seatId = identity.role === 'player' ? identity.seatId : '';
 
     let action: Action;
     switch (msg.type) {
-      case 'play':
-        action = { t: 'play', id: seatId, n: msg.n };
+      case 'ask':
+        action = { t: 'ask', id: seatId, to: msg.to };
         break;
+      case 'answer':
+        action = { t: 'answer', id: seatId, from: msg.from, yes: msg.yes };
+        break;
+      case 'scan':
+        action = { t: 'scan', id: seatId, code: msg.code };
+        break;
+      case 'look':
+        action = { t: 'look', id: seatId, look: msg.look };
+        break;
+      case 'cancel':
+      case 'inject':
       case 'leave':
-        action = { t: 'leave', id: seatId };
+        action = { t: msg.type, id: seatId };
         break;
       case 'lang':
         action = { t: 'lang', lang: msg.lang };
@@ -280,17 +309,20 @@ export class Room extends DurableObject<Env> {
       case 'agents':
         action = { t: 'agents', allowed: msg.allowed };
         break;
+      case 'minutes':
+        action = { t: 'minutes', minutes: msg.minutes };
+        break;
       case 'addBot': {
-        const base = catalogs[this.state.lang].ui.botName;
-        const taken = this.state.seats.some((x) => x.name.toLowerCase() === base.toLowerCase());
-        action = { t: 'join', id: `B${randomHex(3)}`, name: taken ? `${base} 2` : base, kind: 'bot' };
+        const taken = new Set(this.state.seats.map((x) => x.name.toLowerCase()));
+        action = { t: 'join', id: `B${randomHex(3)}`, name: BOT_NAMES.find((x) => !taken.has(x.toLowerCase())) ?? `Bot ${randomHex(1)}`, kind: 'bot' };
         break;
       }
       case 'kick':
         action = { t: 'leave', id: msg.seatId };
         break;
       case 'start':
-        action = { t: 'start' };
+      case 'endRound':
+        action = { t: msg.type };
         break;
       case 'rematch':
         action = { t: 'rematch', seed: randomSeed() };
@@ -300,14 +332,7 @@ export class Room extends DurableObject<Env> {
     const r = await this.commit(action);
     if (!r.ok) return r;
     record.lastSeq = msg.seq;
-    if (msg.type === 'kick' || msg.type === 'leave') {
-      // A seat removed in the lobby loses its tokens; a frozen seat keeps them to watch.
-      const target = msg.type === 'kick' ? msg.seatId : seatId;
-      if (!this.state.seats.some((x) => x.id === target)) {
-        for (const [h, rec] of this.tokens) if (rec.identity.role === 'player' && rec.identity.seatId === target) this.tokens.delete(h);
-      }
-    }
-    await this.ctx.storage.put('tokens', Object.fromEntries(this.tokens));
+    await this.saveTokens();
     return { ok: true };
   }
 
@@ -324,11 +349,25 @@ export class Room extends DurableObject<Env> {
     const before = this.state?.phase;
     this.state = next;
     this.lastActivity = now;
+    // In the lobby a missing seat is gone for good; mid-game a player who left may keep watching.
+    if (next.phase === 'lobby') {
+      const seats = new Set(next.seats.map((x) => x.id));
+      for (const [h, r] of this.tokens) if (r.identity.role === 'player' && !seats.has(r.identity.seatId)) this.tokens.delete(h);
+    }
+    const sent = new Map([...this.versions].map(([k, x]) => [k, x.v]));
+    const views = new Map<string, RoomView>();
+    for (const { identity } of this.tokens.values()) if (!views.has(this.key(identity))) views.set(this.key(identity), this.view(identity));
     await this.persist({ action, now });
     for (const ws of this.ctx.getWebSockets()) {
       const { hash } = ws.deserializeAttachment() as { hash: string };
       const record = this.tokens.get(hash);
-      if (record) this.send(ws, { type: 'state', view: this.view(record.identity) });
+      if (!record) {
+        ws.close(1000, 'seat removed');
+        continue;
+      }
+      const view = views.get(this.key(record.identity));
+      // Silence when nothing this viewer may know has changed.
+      if (view && view.version !== sent.get(this.key(record.identity))) this.send(ws, { type: 'state', view });
     }
     for (const wake of [...this.waiters]) wake();
     // A finished game frees its slot in the creator's open-room limit; a rematch takes it again.
@@ -336,7 +375,7 @@ export class Room extends DurableObject<Env> {
       const limiter = limiterFor(this.env, this.creatorIp);
       await (next.phase === 'over' ? limiter.closed(this.code) : limiter.opened(this.code));
     }
-    console.log(JSON.stringify({ room: this.code, round: next.round, phase: next.phase, action: action.t, v: next.version }));
+    console.log(JSON.stringify({ room: this.code, round: next.round, phase: next.phase, action: action.t }));
   }
 
   /** Every accepted action is stored before it is acknowledged (NFR-REL-4). */
@@ -346,20 +385,20 @@ export class Room extends DurableObject<Env> {
       code: this.code,
       state: this.state,
       tokens: Object.fromEntries(this.tokens),
+      versions: Object.fromEntries(this.versions),
       lastActivity: this.lastActivity,
     });
     await this.schedule();
   }
 
+  private async saveTokens(): Promise<void> {
+    await this.ctx.storage.put({ tokens: Object.fromEntries(this.tokens), versions: Object.fromEntries(this.versions) });
+  }
+
   private async schedule(): Promise<void> {
     const s = this.state;
     if (!s) return;
-    let at: number;
-    if (s.phase !== 'lobby' && s.phase !== 'over') {
-      at = Math.min(s.deadline ?? Infinity, (s.startedAt ?? 0) + MAX_GAME_MS);
-    } else {
-      at = this.lastActivity + (s.phase === 'lobby' ? LOBBY_IDLE_MS : FINISHED_KEEP_MS);
-    }
+    const at = nextAt(s) ?? this.lastActivity + (s.phase === 'lobby' ? LOBBY_IDLE_MS : FINISHED_KEEP_MS);
     await this.ctx.storage.setAlarm(at);
   }
 
@@ -367,21 +406,25 @@ export class Room extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets()) ws.close(1000, 'room closed');
     this.state = null;
     this.tokens.clear();
+    this.versions.clear();
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
+    for (const wake of [...this.waiters]) wake();
     if (this.creatorIp) await limiterFor(this.env, this.creatorIp).closed(this.code);
   }
 
+  private key(i: Identity): string {
+    return i.role === 'player' ? i.seatId : i.role;
+  }
+
   private view(identity: Identity): RoomView {
-    const state = this.state as GameState;
-    const viewer: Viewer = identity;
-    const now = Date.now();
-    return {
-      ...project(state, viewer),
-      code: this.code,
-      role: identity.role,
-      serverNow: now,
-    };
+    const base = { ...project(this.state as GameState, identity), code: this.code, role: identity.role };
+    const print = fingerprint(JSON.stringify(base));
+    const key = this.key(identity);
+    const known = this.versions.get(key);
+    const version = known ? known.v + (known.print === print ? 0 : 1) : 1;
+    if (version !== known?.v) this.versions.set(key, { v: version, print });
+    return { ...base, serverNow: Date.now(), version };
   }
 
   private send(ws: WebSocket, message: ServerMessage): void {

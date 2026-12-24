@@ -1,0 +1,1 @@
+export const BOT_NAMES = ['Bence', 'Dóri', 'Márk', 'Zsófi', 'Ádám', 'Luca', 'Tomi', 'Réka', 'Gergő', 'Nóri', 'Máté', 'Eszter', 'Balázs', 'Kata', 'Zoli', 'Anna', 'Peti', 'Juli', 'Feri', 'Sári', 'Dani', 'Vera', 'Laci', 'Piri'];

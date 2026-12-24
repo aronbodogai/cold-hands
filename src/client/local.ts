@@ -1,7 +1,7 @@
 import { apply, createGame, nextAt, project, type Action, type GameState, type GameView, type Lang, type Look } from '../engine';
+import { BOT_NAMES } from '../shared/bots';
 import type { Move } from './connection';
 
-const BOTS = ['Bence', 'Dóri', 'Márk', 'Zsófi', 'Ádám', 'Luca', 'Tomi', 'Réka', 'Gergő', 'Nóri', 'Máté', 'Eszter'];
 const KEY = 'ch:solo';
 export const ME = 'me';
 
@@ -43,7 +43,7 @@ export class LocalGame {
       s = r.state;
     };
     run({ t: 'join', id: ME, name, kind: 'human', look: o.look });
-    const names = BOTS.filter((x) => x.toLowerCase() !== name.toLowerCase());
+    const names = BOT_NAMES.filter((x) => x.toLowerCase() !== name.toLowerCase());
     for (let i = 0; i < o.players - 1; i++) run({ t: 'join', id: `b${i}`, name: names[i] as string, kind: 'bot' });
     run({ t: 'lang', lang: o.lang });
     run({ t: 'minutes', minutes: o.minutes });
@@ -80,6 +80,7 @@ export class LocalGame {
   };
 
   send = (m: Move): void => {
+    if (m.t === 'kick') return;
     this.run(m.t === 'rematch' ? { t: 'rematch', seed: newSeed() } : m.t === 'endRound' ? m : { ...m, id: ME });
     if (m.t === 'rematch') this.run({ t: 'start' });
   };

@@ -14,6 +14,8 @@ Choices made where `GAME_RULES.md` was silent, ambiguous or could not be followe
 - **The antidote button is always there and never wasted.** Hiding or disabling it would show who used it.
 - **Updates are numbered per viewer.** A shared counter would tell everyone that something secret had just happened.
 - **Rule numbers changed for shorter rounds:** see "Adapted" in GAME_RULES.
+- **A phone holds the host's and the player's credentials separately,** so host rights never reach the player's view.
+- **40 joins a minute per network,** because a whole party joins from one Wi-Fi.
 - **Later (owner's call):** ranked play with registration and a quick game finder, built on existing solutions after the base game.
 - **Not in the first version:** narration, the animated walkthrough, user reports, offline LAN packaging and public MCP sign-in (`/mcp` answers 401 in production).
 

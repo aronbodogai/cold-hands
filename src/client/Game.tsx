@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ROUNDS, type GameView, type Look, type Outcome, type You } from '../engine';
 import { makeT, type T } from '../shared/i18n';
+import { contactFrom, contactUrl } from '../shared/protocol';
 import type { Connection } from './connection';
 import { clock, useFigure, useNow } from './hooks';
 import { Icon } from './icons';
+import { Camera, Dialog, Qr } from './parts';
 import { Finale, Secret, type Reveal } from './Secret';
 
 type Card = { id: number; k: 'start' } | { id: number; k: 'role' } | { id: number; k: 'antidote'; n: number } | { id: number; k: 'touch'; what: Outcome; who: string | null };
@@ -36,13 +38,14 @@ function cardReveal(t: T, v: GameView, you: You, c: Card, now: number): Reveal {
 }
 
 export function Game({ conn, look, onQuit }: { conn: Connection; look: Look; onQuit: () => void }) {
-  const { view: v, send } = conn;
+  const { view: v, send, host, room } = conn;
   const you = v.you as You;
   const t = makeT(v.lang);
   const now = useNow();
   const figure = useFigure(look);
   const [cards, setCards] = useState<Card[]>(() => (v.phase === 'round' && v.round === 1 && !you.last ? [{ id: 0, k: 'start' }] : []));
   const [ending, setEnding] = useState(false);
+  const [sheet, setSheet] = useState<'scan' | 'code' | null>(null);
   const [finale, setFinale] = useState(true);
   const seen = useRef(you.last?.n ?? 0);
   const nextId = useRef(1);
@@ -54,12 +57,14 @@ export function Game({ conn, look, onQuit }: { conn: Connection; look: Look; onQ
     const l = you.last;
     if (!l || l.n <= seen.current) return;
     seen.current = l.n;
+    setSheet(null);
     if (l.what !== 'missed' && l.what !== 'cured') push({ k: 'touch', what: l.what, who: l.who });
   });
   // The end of a round replaces anything still open: everyone gets the same warning together.
   useEffect(() => {
     if (v.phase !== 'round') setCards([]);
     setEnding(false);
+    setSheet(null);
     if (v.phase !== 'over') setFinale(true);
     if (v.phase === 'round' && v.round === 1) {
       knowsZombie.current = you.zombie;
@@ -108,7 +113,7 @@ export function Game({ conn, look, onQuit }: { conn: Connection; look: Look; onQ
           <button className="primary" onClick={() => setFinale(false)}>{t('results')}</button>
         </Finale>
       );
-    return <Results v={v} t={t} again={() => send({ t: 'rematch' })} home={onQuit} />;
+    return <Results v={v} t={t} {...(host ? { again: () => send({ t: 'rematch' }) } : {})} home={onQuit} homeText={t(room ? 'leave' : 'home')} />;
   }
 
   if (v.phase === 'lull')
@@ -127,14 +132,7 @@ export function Game({ conn, look, onQuit }: { conn: Connection; look: Look; onQ
     return (
       <main className="wrap report">
         <p className="dim center">{t('afterRound', { n: v.round })}</p>
-        <div className="count">
-          <div><b>{r.humans}</b>{t('humans')}</div>
-          <div className="z"><b>{r.zombies}</b>{t('zombies')}</div>
-        </div>
-        <div className="heads" aria-hidden="true">
-          {Array.from({ length: r.humans }, (_, i) => <Icon key={`h${i}`} name="human" />)}
-          {Array.from({ length: r.zombies }, (_, i) => <Icon key={`z${i}`} name="zombie" className="z" />)}
-        </div>
+        <HeadCount t={t} {...r} />
         <p className="center" role="timer">{t('nextIn', { n: v.round + 1, time: left })}</p>
         {mySecret}
         {overlay}
@@ -142,13 +140,12 @@ export function Game({ conn, look, onQuit }: { conn: Connection; look: Look; onQ
     );
   }
 
-  const need = v.seats.filter((s) => !s.out && !s.safe).length;
   return (
     <main className="wrap">
       <header>
         <div>
           <h1>{t('roundOf', { n: v.round, of: ROUNDS })}</h1>
-          <p className="dim">{need === 0 ? t('allSafe') : need === 1 ? t('needTouch1') : t('needTouch', { n: need })}</p>
+          <p className="dim">{needText(v, t)}</p>
         </div>
         <div className="num" role="timer">{left}</div>
       </header>
@@ -163,6 +160,12 @@ export function Game({ conn, look, onQuit }: { conn: Connection; look: Look; onQ
       ))}
       {mySecret}
       {antidote}
+      {room && (
+        <div className="two">
+          <button className="primary" onClick={() => setSheet('scan')}><Icon name="scan" />{t('scan')}</button>
+          <button className="big" onClick={() => setSheet('code')}><Icon name="qr" />{t('myCode')}</button>
+        </div>
+      )}
       <ul className="list">
         {v.seats.filter((s) => s.id !== you.seatId && !s.out).map((s) => (
           <li key={s.id}>
@@ -181,13 +184,48 @@ export function Game({ conn, look, onQuit }: { conn: Connection; look: Look; onQ
           </div>
         </div>
       ) : (
-        <div className="two">
-          <button className="plain" onClick={() => setEnding(true)}>{t('endRound')}</button>
-          <button className="plain" onClick={onQuit}>{t('quit')}</button>
+        <div className={host ? 'two' : ''}>
+          {host && <button className="plain" onClick={() => setEnding(true)}>{t('endRound')}</button>}
+          <button className="plain wide" onClick={onQuit}>{t('quit')}</button>
         </div>
+      )}
+      {room && host && (
+        <details>
+          <summary>{t('removePlayer')}</summary>
+          <ul className="list">{v.seats.filter((s) => s.id !== you.seatId && !s.out).map((s) => <li key={s.id}><span>{s.name}</span><button aria-label={t('removeWho', { who: s.name })} onClick={() => send({ t: 'kick', seatId: s.id })}>{t('remove')}</button></li>)}</ul>
+        </details>
+      )}
+      {room && (
+        <Dialog open={sheet !== null} onClose={() => setSheet(null)} label={t(sheet === 'scan' ? 'scanTitle' : 'myCodeTitle')}>
+          {sheet === 'code' && <Qr text={contactUrl(location.origin, room.code, you.code)} label={t('myCode')} />}
+          {sheet === 'scan' && <Camera lang={v.lang} off={t('cameraOff')} onText={(x) => { const c = contactFrom(x, room.code); if (!c) return Promise.resolve('NOT_A_CODE'); room.scan(c); return Promise.resolve(null); }} />}
+          <h2>{t(sheet === 'scan' ? 'scanTitle' : 'myCodeTitle')}</h2>
+          <p className="dim">{t(sheet === 'scan' ? 'scanBody' : 'myCodeBody')}</p>
+          <button onClick={() => setSheet(null)}>{t('close')}</button>
+        </Dialog>
       )}
       {overlay}
     </main>
+  );
+}
+
+export function needText(v: GameView, t: T): string {
+  const n = v.seats.filter((s) => !s.out && !s.safe).length;
+  return n === 0 ? t('allSafe') : n === 1 ? t('needTouch1') : t('needTouch', { n });
+}
+
+export function HeadCount({ t, humans, zombies }: { t: T; humans: number; zombies: number }) {
+  return (
+    <>
+      <div className="count">
+        <div><b>{humans}</b>{t('humans')}</div>
+        <div className="z"><b>{zombies}</b>{t('zombies')}</div>
+      </div>
+      <div className="heads" aria-hidden="true">
+        {Array.from({ length: humans }, (_, i) => <Icon key={`h${i}`} name="human" />)}
+        {Array.from({ length: zombies }, (_, i) => <Icon key={`z${i}`} name="zombie" className="z" />)}
+      </div>
+    </>
   );
 }
 
@@ -204,7 +242,7 @@ export function fate(v: GameView, id: string, t: T): string {
   return b.turned?.by ? t('infBy', { who: nameOf(v, b.turned.by) }) : t('missedR', { n: b.turned?.round ?? v.round });
 }
 
-function Results({ v, t, again, home }: { v: GameView; t: T; again: () => void; home: () => void }) {
+export function Results({ v, t, again, home, homeText }: { v: GameView; t: T; again?: () => void; home?: () => void; homeText?: string }) {
   const r = v.reveal;
   if (!r || !v.result) return null;
   const win = v.result.winners;
@@ -229,8 +267,8 @@ function Results({ v, t, again, home }: { v: GameView; t: T; again: () => void; 
           );
         })}
       </ul>
-      <button className="primary" onClick={again}>{t('again')}</button>
-      <button onClick={home}>{t('home')}</button>
+      {again ? <button className="primary" onClick={again}>{t('again')}</button> : <p className="dim center">{t('lobbyAgain')}</p>}
+      {home && <button onClick={home}>{homeText}</button>}
       <details>
         <summary>{t('log')}</summary>
         {Array.from({ length: v.round }, (_, i) => i + 1).map((n) => (

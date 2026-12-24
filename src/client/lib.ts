@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LANGS, type Lang } from '../engine';
+import { LANGS, type Lang, type Look } from '../engine';
 import { WS_PROTOCOL, type ClientMessage, type RoomView, type ServerMessage } from '../shared/protocol';
 
 // ---------- device settings ----------
@@ -13,6 +13,8 @@ export function deviceLang(): Lang {
 }
 export const saveLang = (l: Lang): void => localStorage.setItem('ch:lang', l);
 export const savedName = (): string => localStorage.getItem('ch:name') ?? '';
+export const savedLook = (): Look => (localStorage.getItem('ch:look') === 'm' ? 'm' : 'f');
+export const saveLook = (l: Look): void => localStorage.setItem('ch:look', l);
 export const saveName = (n: string): void => localStorage.setItem('ch:name', n);
 
 export interface RoomTokens {
@@ -58,8 +60,8 @@ async function post<T>(path: string, body: unknown): Promise<ApiResult<T>> {
 }
 
 export const api = {
-  create: () => post<{ code: string; hostToken: string }>('/api/rooms', {}),
-  join: (code: string, name: string) => post<{ token: string; seatId: string }>(`/api/rooms/${code}/join`, { name }),
+  create: (lang: Lang) => post<{ code: string; hostToken: string }>('/api/rooms', { lang }),
+  join: (code: string, name: string, look: Look) => post<{ token: string; seatId: string }>(`/api/rooms/${code}/join`, { name, look }),
   watch: (code: string, as: 'spectator' | 'tv') => post<{ token: string }>(`/api/rooms/${code}/watch`, { as }),
   tv: () => post<{ id: string; secret: string }>('/api/tv', {}),
   pair: (id: string, token: string) => post<object>(`/api/tv/${id}/pair`, { token }),
@@ -76,9 +78,15 @@ export interface RoomConnection {
   /** The room closed or the token is no longer valid. */
   gone: boolean;
   error: { code: string; params?: Record<string, string | number> } | null;
-  offset: number;
   send: (msg: DistributiveOmit<ClientMessage, 'seq'>) => void;
   clearError: () => void;
+}
+
+/** Server times moved to this device's clock, so screens compare them with Date.now(). */
+function onThisClock(v: RoomView): RoomView {
+  const by = Date.now() - v.serverNow;
+  const at = (x: number | null) => (x === null ? null : x + by);
+  return { ...v, deadline: at(v.deadline), you: v.you && { ...v.you, cureUntil: at(v.you.cureUntil) } };
 }
 
 /** One socket per token; reconnects with backoff and resumes the same seat. */
@@ -87,10 +95,11 @@ export function useRoom(code: string, token: string | undefined): RoomConnection
   const [connected, setConnected] = useState(false);
   const [gone, setGone] = useState(false);
   const [error, setError] = useState<RoomConnection['error']>(null);
-  const [offset, setOffset] = useState(0);
   const ws = useRef<WebSocket | null>(null);
 
   useEffect(() => {
+    setGone(false);
+    setView(null);
     if (!token) return;
     let closed = false;
     let attempt = 0;
@@ -110,8 +119,7 @@ export function useRoom(code: string, token: string | undefined): RoomConnection
       socket.onmessage = (ev) => {
         const msg = JSON.parse(String(ev.data)) as ServerMessage;
         if (msg.type === 'state') {
-          setView(msg.view);
-          setOffset(msg.view.serverNow - Date.now());
+          setView(onThisClock(msg.view));
         } else if (msg.code === 'BAD_TOKEN') setGone(true);
         else setError({ code: msg.code, ...(msg.params ? { params: msg.params } : {}) });
       };
@@ -142,14 +150,5 @@ export function useRoom(code: string, token: string | undefined): RoomConnection
     [code],
   );
   const clearError = useCallback(() => setError(null), []);
-  return { view, connected, gone, error, offset, send, clearError };
-}
-
-export function useSecondsLeft(deadline: number | null, offset: number): number {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(id);
-  }, []);
-  return deadline === null ? 0 : Math.max(0, Math.ceil((deadline - (now + offset)) / 1000));
+  return { view, connected, gone, error, send, clearError };
 }

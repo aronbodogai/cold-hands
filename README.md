@@ -2,7 +2,7 @@
 
 A hidden-role party game for 5 to 12 people in one room, each with a phone. Touch someone every round or turn into a zombie, but some of the hands are already cold.
 
-English and Hungarian. Bots can fill seats, and any browser can be the TV. The rules are in [GAME_RULES.md](GAME_RULES.md), choices made along the way in [DECISIONS.md](DECISIONS.md).
+Play it at https://cold-hands.aroncreates.com. English and Hungarian. Bots can fill seats, and any browser can be the TV. The rules are in [GAME_RULES.md](GAME_RULES.md), choices made along the way in [DECISIONS.md](DECISIONS.md).
 
 ## Run it
 
@@ -16,6 +16,8 @@ npm run dev
 Open the printed address. "Play against bots" runs a whole game in the browser without a room.
 
 `npm run check` runs every check. It needs TruffleHog (see `scripts/secret-scan.mjs`).
+
+`node scripts/leak-test.mjs` plays a whole game against the running server and checks every message for secrets (about 2.5 minutes).
 
 ## Layout
 

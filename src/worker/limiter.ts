@@ -1,9 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
 
-/** Exact rolling limits per IP (NFR-SEC-7): ≤ 10 rooms per hour, ≤ 10 joins per minute, ≤ 3 open rooms. */
+/** Exact rolling limits per IP (NFR-SEC-7): ≤ 10 rooms per hour, ≤ 40 joins per minute, ≤ 3 open rooms. */
 export const LIMITS = {
   createPerHour: 10,
-  joinPerMinute: 10,
+  joinPerMinute: 40,
   openRooms: 3,
 } as const;
 
