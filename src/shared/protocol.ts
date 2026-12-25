@@ -46,11 +46,20 @@ export interface RoomView extends GameView {
   serverNow: number;
   /** Counts this viewer's own changes only: a shared counter would show that something secret happened. */
   version: number;
+  /** A public game found by the quick finder: it has no host and starts by itself. Null in private games. */
+  quick: { startsAt: number | null } | null;
 }
 
 export type ServerMessage =
   | { type: 'state'; view: RoomView }
   | { type: 'error'; code: ErrorCode; params?: Record<string, string | number> };
+
+/** A public game waits this long for people, at least `QUICK_LAST_MS` after the latest one, then bots fill it up to `QUICK_SEATS`. */
+export const QUICK_WAIT_MS = 60_000;
+export const QUICK_LAST_MS = 15_000;
+export const QUICK_FULL_MS = 5_000;
+export const QUICK_SEATS = 6;
+export const QUICK_MINUTES = 3;
 
 export const ROOM_CODE = /^[A-HJ-NP-Z]{4}$/;
 export const TOKEN = /^[A-HJ-NP-Z]{4}\.[0-9a-f]{32}$/;

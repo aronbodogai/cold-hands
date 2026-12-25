@@ -1,0 +1,43 @@
+// Checks the quick game finder against a running server: node scripts/quick-test.mjs [http://localhost:5173]
+const base = process.argv[2] ?? 'http://localhost:5173';
+const problems = [];
+const check = (ok, what) => { console.log(ok ? 'ok ' : 'BAD', what); if (!ok) problems.push(what); };
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const post = async (p, b) => (await fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })).json();
+const quick = (name, lang = 'en') => post('/api/quick', { name, look: 'f', lang });
+const open = (r) => new Promise((ok, no) => {
+  const c = { view: null };
+  c.ws = new WebSocket(`${base.replace('http', 'ws')}/api/rooms/${r.code}/ws`, ['cold-hands', r.token]);
+  c.ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.type === 'state') { c.view = m.view; ok(c); } };
+  c.ws.onerror = no;
+});
+
+const thirteen = await Promise.all(Array.from({ length: 13 }, () => quick('Sam')));
+check(thirteen.every((r) => r.ok), '13 people searching at once all get a seat');
+const sizes = {};
+for (const r of thirteen) sizes[r.code] = (sizes[r.code] ?? 0) + 1;
+check(JSON.stringify(Object.values(sizes).sort((a, b) => a - b)) === '[1,12]', `one full game and one new one: ${JSON.stringify(sizes)}`);
+const full = thirteen.filter((r) => sizes[r.code] === 12);
+const lone = await open(thirteen.find((r) => sizes[r.code] === 1));
+const three = await Promise.all(full.slice(0, 3).map(open));
+check(new Set(three[0].view.seats.map((s) => s.name)).size === 12, 'people with the same name can be told apart');
+const hu = await quick('Zsuzsi', 'hu');
+check(hu.ok && !sizes[hu.code], 'another language gets its own game');
+await wait(7500);
+const v = three[0].view;
+check(v.phase === 'round' && v.seats.length === 6 && v.seats.filter((s) => s.kind === 'human').length === 3, `full game starts by itself; phones that left are replaced: ${v.phase}, ${v.seats.length} seats, ${v.seats.filter((s) => s.kind === 'human').length} people`);
+check(v.minutes === 3 && v.quick && v.role === 'player', '3-minute rounds, no host');
+const late = await quick('Late');
+check(late.ok && late.code !== full[0].code && late.code === thirteen.find((r) => sizes[r.code] === 1).code, 'a late player joins the open game, not the running one');
+const lateC = await open(late);
+const left = lateC.view.quick.startsAt - lateC.view.serverNow;
+check(left > 14000 && left <= 60000, `the wait goes on (${Math.round(left / 1000)} s)`);
+lateC.ws.close();
+await wait(left + 2500);
+check(lone.view.phase === 'round' && lone.view.seats.length === 6 && lone.view.seats.filter((s) => s.kind === 'human').length === 1, `one person alone plays against bots: ${lone.view.phase}`);
+await wait(6000);
+const gone = await post(`/api/rooms/${hu.code}/join`, { name: 'X' });
+check(gone.code === 'NO_ROOM', 'a game everyone left closes');
+for (const c of [...three, lone]) c.ws.close();
+console.log(problems.length ? `${problems.length} PROBLEMS` : 'The game finder works.');
+process.exit(problems.length ? 1 : 0);

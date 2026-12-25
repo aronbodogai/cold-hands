@@ -62,6 +62,7 @@ async function post<T>(path: string, body: unknown): Promise<ApiResult<T>> {
 export const api = {
   create: (lang: Lang) => post<{ code: string; hostToken: string }>('/api/rooms', { lang }),
   join: (code: string, name: string, look: Look) => post<{ token: string; seatId: string }>(`/api/rooms/${code}/join`, { name, look }),
+  quick: (name: string, look: Look, lang: Lang) => post<{ code: string; token: string }>('/api/quick', { name, look, lang }),
   watch: (code: string, as: 'spectator' | 'tv') => post<{ token: string }>(`/api/rooms/${code}/watch`, { as }),
   tv: () => post<{ id: string; secret: string }>('/api/tv', {}),
   pair: (id: string, token: string) => post<object>(`/api/tv/${id}/pair`, { token }),
@@ -86,7 +87,7 @@ export interface RoomConnection {
 function onThisClock(v: RoomView): RoomView {
   const by = Date.now() - v.serverNow;
   const at = (x: number | null) => (x === null ? null : x + by);
-  return { ...v, deadline: at(v.deadline), you: v.you && { ...v.you, cureUntil: at(v.you.cureUntil) } };
+  return { ...v, deadline: at(v.deadline), quick: v.quick && { startsAt: at(v.quick.startsAt) }, you: v.you && { ...v.you, cureUntil: at(v.you.cureUntil) } };
 }
 
 /** One socket per token; reconnects with backoff and resumes the same seat. */

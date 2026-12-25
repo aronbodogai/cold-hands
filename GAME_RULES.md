@@ -12,6 +12,8 @@ Everyone must touch at least one other player each round. Some players are zombi
 - The host starts the game, picks the language and the round length, and needs no seat.
 - Up to 8 spectators and 4 TVs. They see only what everyone in the room may know.
 
+- A quick game joins strangers online. It has no host: it starts by itself after a minute, with bots up to 6 players and 3-minute rounds.
+
 ## 3. Time
 
 - 3 rounds of 3, 5, 10 or 15 minutes; 5 by default. (Adapted; 30 in the show.) The host can end a round early.

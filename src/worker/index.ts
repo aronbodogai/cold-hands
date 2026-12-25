@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { LANGS, LOOKS } from '../engine';
 import { rulesText } from '../shared/i18n';
 import { ROOM_CODE, TOKEN, TV_ID } from '../shared/protocol';
+import { matchmaker } from './matchmaker';
 import { handleMcp } from './mcp';
 import { clientIp } from './limiter';
 import { randomHex } from './tokens';
@@ -10,9 +11,11 @@ import { createRoom, mayJoin, roomStub } from './rooms';
 export { Room } from './room';
 export { Limiter } from './limiter';
 export { Pairing } from './pairing';
+export { Matchmaker } from './matchmaker';
 
 const CreateBody = z.object({ lang: z.enum(LANGS).optional() });
 const JoinBody = z.object({ name: z.string().min(1).max(20), look: z.enum(LOOKS).optional() });
+const QuickBody = z.object({ name: z.string().min(1).max(20), look: z.enum(LOOKS), lang: z.enum(LANGS) });
 const ExportBody = z.object({ token: z.string().max(64) });
 const WatchBody = z.object({ as: z.enum(['spectator', 'tv']) });
 
@@ -48,6 +51,14 @@ export default {
       const b = await body(request, CreateBody);
       const r = await createRoom(env, clientIp(request), b?.lang);
       return json(r, r.ok ? 200 : 429);
+    }
+
+    if (path === '/api/quick' && request.method === 'POST') {
+      const b = await body(request, QuickBody);
+      if (!b) return json({ ok: false, code: 'BAD_MESSAGE' }, 400);
+      if (!(await mayJoin(env, clientIp(request)))) return json({ ok: false, code: 'RATE_LIMITED' }, 429);
+      const r = await matchmaker(env).joinOrCreate(b.name, b.look, b.lang);
+      return json(r, r.ok ? 200 : 400);
     }
 
     if (path === '/api/tv' && request.method === 'POST') {

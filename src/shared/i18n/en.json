@@ -162,7 +162,14 @@
     "leave": "Leave the game",
     "leaveSure": "You can't come back into this game. Leave?",
     "stay": "Stay",
-    "lobbyAgain": "The host can start a new game."
+    "lobbyAgain": "The host can start a new game.",
+    "quick": "Quick game",
+    "quickNote": "You play online with whoever is looking for a game now. Other players see your name.",
+    "find": "Find a game",
+    "finding": "Looking for a game…",
+    "startsIn": "Starts in",
+    "quickBots": "Bots fill the game up to {n} players.",
+    "another": "Find another game"
   },
   "rules": [
     "Each round, touch at least one other player: scan their code, or tap Ask and they agree.",

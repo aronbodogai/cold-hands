@@ -14,10 +14,11 @@
     "bindings": [
       { "name": "ROOM", "class_name": "Room" },
       { "name": "LIMITER", "class_name": "Limiter" },
-      { "name": "PAIRING", "class_name": "Pairing" }
+      { "name": "PAIRING", "class_name": "Pairing" },
+      { "name": "MATCHMAKER", "class_name": "Matchmaker" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Limiter"] }, { "tag": "v2", "new_sqlite_classes": ["Pairing"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Limiter"] }, { "tag": "v2", "new_sqlite_classes": ["Pairing"] }, { "tag": "v3", "new_sqlite_classes": ["Matchmaker"] }],
   "vars": {
     "PUBLIC_ORIGIN": "https://cold-hands.aroncreates.com",
     "MCP_DEV_LOGIN": ""

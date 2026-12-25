@@ -38,7 +38,7 @@ function cardReveal(t: T, v: GameView, you: You, c: Card, now: number): Reveal {
 }
 
 export function Game({ conn, look, onQuit }: { conn: Connection; look: Look; onQuit: () => void }) {
-  const { view: v, send, host, room } = conn;
+  const { view: v, send, host, room, another } = conn;
   const you = v.you as You;
   const t = makeT(v.lang);
   const now = useNow();
@@ -113,7 +113,7 @@ export function Game({ conn, look, onQuit }: { conn: Connection; look: Look; onQ
           <button className="primary" onClick={() => setFinale(false)}>{t('results')}</button>
         </Finale>
       );
-    return <Results v={v} t={t} {...(host ? { again: () => send({ t: 'rematch' }) } : {})} home={onQuit} homeText={t(room ? 'leave' : 'home')} />;
+    return <Results v={v} t={t} {...(another ? { again: another, againText: t('another') } : host ? { again: () => send({ t: 'rematch' }) } : {})} home={onQuit} homeText={t(room ? 'leave' : 'home')} />;
   }
 
   if (v.phase === 'lull')
@@ -160,7 +160,7 @@ export function Game({ conn, look, onQuit }: { conn: Connection; look: Look; onQ
       ))}
       {mySecret}
       {antidote}
-      {room && (
+      {room?.scan && (
         <div className="two">
           <button className="primary" onClick={() => setSheet('scan')}><Icon name="scan" />{t('scan')}</button>
           <button className="big" onClick={() => setSheet('code')}><Icon name="qr" />{t('myCode')}</button>
@@ -170,7 +170,7 @@ export function Game({ conn, look, onQuit }: { conn: Connection; look: Look; onQ
         {v.seats.filter((s) => s.id !== you.seatId && !s.out).map((s) => (
           <li key={s.id}>
             <Icon name="hand" />
-            <span>{s.name}<small>{you.asking === s.id ? t('waiting') : s.safe ? t('safe') : t('needs')}{s.safe && you.asking !== s.id && <Icon name="ok" />}</small></span>
+            <span>{s.name}<small>{s.kind === 'bot' ? `${t('bot')} · ` : s.kind === 'agent' ? `${t('agent')} · ` : ''}{you.asking === s.id ? t('waiting') : s.safe ? t('safe') : t('needs')}{s.safe && you.asking !== s.id && <Icon name="ok" />}</small></span>
             {you.asking === s.id ? <button onClick={() => send({ t: 'cancel' })}>{t('asking')}</button> : you.open.includes(s.id) ? <button aria-label={`${t('ask')}, ${s.name}`} onClick={() => send({ t: 'ask', to: s.id })}>{t('ask')}</button> : <em>{t('met')}</em>}
           </li>
         ))}
@@ -198,7 +198,7 @@ export function Game({ conn, look, onQuit }: { conn: Connection; look: Look; onQ
       {room && (
         <Dialog open={sheet !== null} onClose={() => setSheet(null)} label={t(sheet === 'scan' ? 'scanTitle' : 'myCodeTitle')}>
           {sheet === 'code' && <Qr text={contactUrl(location.origin, room.code, you.code)} label={t('myCode')} />}
-          {sheet === 'scan' && <Camera lang={v.lang} off={t('cameraOff')} onText={(x) => { const c = contactFrom(x, room.code); if (!c) return Promise.resolve('NOT_A_CODE'); room.scan(c); return Promise.resolve(null); }} />}
+          {sheet === 'scan' && <Camera lang={v.lang} off={t('cameraOff')} onText={(x) => { const c = contactFrom(x, room.code); if (!c) return Promise.resolve('NOT_A_CODE'); room.scan?.(c); return Promise.resolve(null); }} />}
           <h2>{t(sheet === 'scan' ? 'scanTitle' : 'myCodeTitle')}</h2>
           <p className="dim">{t(sheet === 'scan' ? 'scanBody' : 'myCodeBody')}</p>
           <button onClick={() => setSheet(null)}>{t('close')}</button>
@@ -242,7 +242,7 @@ export function fate(v: GameView, id: string, t: T): string {
   return b.turned?.by ? t('infBy', { who: nameOf(v, b.turned.by) }) : t('missedR', { n: b.turned?.round ?? v.round });
 }
 
-export function Results({ v, t, again, home, homeText }: { v: GameView; t: T; again?: () => void; home?: () => void; homeText?: string }) {
+export function Results({ v, t, again, againText, home, homeText }: { v: GameView; t: T; again?: () => void; againText?: string; home?: () => void; homeText?: string }) {
   const r = v.reveal;
   if (!r || !v.result) return null;
   const win = v.result.winners;
@@ -267,7 +267,7 @@ export function Results({ v, t, again, home, homeText }: { v: GameView; t: T; ag
           );
         })}
       </ul>
-      {again ? <button className="primary" onClick={again}>{t('again')}</button> : <p className="dim center">{t('lobbyAgain')}</p>}
+      {again ? <button className="primary" onClick={again}>{againText ?? t('again')}</button> : <p className="dim center">{t('lobbyAgain')}</p>}
       {home && <button onClick={home}>{homeText}</button>}
       <details>
         <summary>{t('log')}</summary>

@@ -1,7 +1,7 @@
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Home, PairPage } from './Home';
-import { portrait, RoomPage } from './Room';
+import { portrait, QuickPage, RoomPage } from './Room';
 import { Solo } from './Solo';
 import { Tv, TvWait } from './Tv';
 import '@fontsource/barlow/latin-400.css';
@@ -33,6 +33,7 @@ function App() {
   if (/^\/tv\/?$/i.test(path)) return <TvWait go={go} />;
   const pair = path.match(/^\/pair\/([0-9a-f]{32})\/?$/);
   if (pair?.[1]) return <PairPage key={pair[1]} id={pair[1]} go={go} />;
+  if (/^\/quick\/?$/.test(path)) return <QuickPage go={go} />;
   if (/^\/solo\/?$/.test(path)) return <Solo portrait={portrait} onHome={() => go('/')} />;
   return <Home go={go} />;
 }

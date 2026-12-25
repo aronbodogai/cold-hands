@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { ROUND_MINUTES, SEATS_MAX, SEATS_MIN, NAME_MAX, zombiesFor, type Look } from '../engine';
 import { errorText, makeT, type T } from '../shared/i18n';
-import { tvIdFrom, type RoomView } from '../shared/protocol';
+import { QUICK_SEATS, tvIdFrom, type RoomView } from '../shared/protocol';
 import { Board } from './Board';
 import { loadFigure } from './figure/host';
 import { Game } from './Game';
+import { clock, useNow } from './hooks';
 import { Icon } from './icons';
 import { api, deviceLang, loadTokens, savedLook, savedName, saveLook, saveName, saveTokens, useRoom, type ApiError, type RoomConnection, type RoomTokens } from './lib';
 import { Camera, Dialog, HowTo, Langs, Looks, Qr } from './parts';
@@ -69,7 +70,8 @@ export function RoomPage({ code, contact, go }: { code: string; contact: string 
         conn={{
           view,
           host: isHost,
-          room: { code, scan: (c) => me.send({ type: 'scan', code: c }) },
+          room: view.quick ? { code } : { code, scan: (c) => me.send({ type: 'scan', code: c }) },
+          ...(view.quick ? { another: () => { leave(); go('/quick'); } } : {}),
           send: (m) => {
             const { t: type, ...rest } = m;
             const msg = { type, ...rest } as Parameters<typeof me.send>[0];
@@ -106,7 +108,12 @@ function Clears({ on, clear }: { on: unknown; clear: () => void }) {
   return null;
 }
 
-function Join({ code, t, lost, done, go }: { code: string; t: T; lost: boolean; done: (x: RoomTokens) => void; go: (p: string) => void }) {
+/** Play with whoever is looking for a game now. */
+export function QuickPage({ go }: { go: (p: string) => void }) {
+  return <Join code={null} t={makeT(deviceLang())} lost={false} done={() => undefined} go={go} />;
+}
+
+function Join({ code, t, lost, done, go }: { code: string | null; t: T; lost: boolean; done: (x: RoomTokens) => void; go: (p: string) => void }) {
   const [name, setName] = useState(savedName());
   const [look, setLook] = useState<Look>(savedLook());
   const [err, setErr] = useState<ApiError | null>(lost ? { ok: false, code: 'BAD_TOKEN' } : null);
@@ -115,6 +122,13 @@ function Join({ code, t, lost, done, go }: { code: string; t: T; lost: boolean; 
     setBusy(true);
     saveName(name.trim());
     saveLook(look);
+    if (code === null) {
+      const q = await api.quick(name.trim(), look, deviceLang());
+      setBusy(false);
+      if (!q.ok) return setErr(q);
+      saveTokens(q.code, { player: q.token });
+      return go(`/r/${q.code}`);
+    }
     const r = as === 'player' ? await api.join(code, name.trim(), look) : await api.watch(code, 'spectator');
     setBusy(false);
     if (r.ok) done({ [as]: r.token });
@@ -122,7 +136,8 @@ function Join({ code, t, lost, done, go }: { code: string; t: T; lost: boolean; 
   };
   return (
     <main className="wrap">
-      <h1>{t('joinRoom', { code })}</h1>
+      <h1>{code === null ? t('quick') : t('joinRoom', { code })}</h1>
+      {code === null && <p className="dim">{t('quickNote')}</p>}
       <form style={{ display: 'contents' }} onSubmit={(e) => { e.preventDefault(); if (name.trim()) void run('player'); else setErr({ ok: false, code: 'BAD_NAME', params: { max: NAME_MAX } }); }}>
         <label className="field" htmlFor="name"><b>{t('yourName')}</b>
           <input id="name" value={name} maxLength={NAME_MAX} autoComplete="off" onChange={(e) => setName(e.target.value)} />
@@ -130,11 +145,11 @@ function Join({ code, t, lost, done, go }: { code: string; t: T; lost: boolean; 
         <Looks t={t} look={look} set={setLook} portrait={portrait} />
         <p className="asked small">{t('keepSecret')}</p>
         {err && <p className="err" role="alert">{errorText(deviceLang(), err.code, err.params)}</p>}
-        <button className="primary" type="submit" disabled={busy}>{t('join')}</button>
+        <button className="primary" type="submit" disabled={busy}>{t(code === null ? busy ? 'finding' : 'find' : 'join')}</button>
       </form>
-      <div className="two">
-        <button className="plain" disabled={busy} onClick={() => void run('spectator')}>{t('watch')}</button>
-        <button className="plain" onClick={() => go('/')}>{t('goHome')}</button>
+      <div className={code === null ? '' : 'two'}>
+        {code !== null && <button className="plain" disabled={busy} onClick={() => void run('spectator')}>{t('watch')}</button>}
+        <button className="plain wide" onClick={() => go('/')}>{t('goHome')}</button>
       </div>
     </main>
   );
@@ -152,6 +167,7 @@ function Lobby({ view: v, t, host, hostToken, me, leave }: { view: RoomView; t: 
   return (
     <main className="wrap">
       {host && <Langs lang={v.lang} set={(lang) => host.send({ type: 'lang', lang })} />}
+      {v.quick && <QuickClock t={t} at={v.quick.startsAt} />}
       <div className="lobby-code">
         <Qr text={`${location.origin}/r/${v.code}`} label={t('scanToJoin')} />
         <div><p className="dim">{t('roomCode')}</p><p className="code">{v.code}</p><p className="dim small">{t('scanToJoin')}</p></div>
@@ -182,12 +198,23 @@ function Lobby({ view: v, t, host, hostToken, me, leave }: { view: RoomView; t: 
           <Dialog open={tv} onClose={() => setTv(false)} label={t('addTv')}>{tv && <ScanTv code={v.code} token={hostToken ?? ''} view={v} t={t} close={() => setTv(false)} />}</Dialog>
         </>
       ) : (
-        <p className="dim center" role="status">{t('waitHost')}</p>
+        !v.quick && <p className="dim center" role="status">{t('waitHost')}</p>
       )}
       {mine && <Looks t={t} look={mine.look} set={(look) => { saveLook(look); me.send({ type: 'look', look }); }} portrait={portrait} />}
       <HowTo lang={v.lang} />
       <button className="plain" onClick={leave}>{t('leave')}</button>
     </main>
+  );
+}
+
+function QuickClock({ t, at }: { t: T; at: number | null }) {
+  const now = useNow();
+  return (
+    <section className="center">
+      <p className="dim">{t('startsIn')}</p>
+      <div className="num" role="timer">{at === null ? '' : clock(at - now)}</div>
+      <p className="dim">{t('quickBots', { n: QUICK_SEATS })}</p>
+    </section>
   );
 }
 

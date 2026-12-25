@@ -162,7 +162,14 @@
     "leave": "Kilépés a játékból",
     "leaveSure": "Ebbe a játékba nem jöhetsz vissza. Kilépsz?",
     "stay": "Maradok",
-    "lobbyAgain": "Új játékot a házigazda indíthat."
+    "lobbyAgain": "Új játékot a házigazda indíthat.",
+    "quick": "Gyors játék",
+    "quickNote": "Online játszol azokkal, akik épp játékot keresnek. A nevedet a többiek is látják.",
+    "find": "Játék keresése",
+    "finding": "Játék keresése…",
+    "startsIn": "Kezdésig",
+    "quickBots": "A botok {n} játékosig töltik fel a játékot.",
+    "another": "Új játék keresése"
   },
   "rules": [
     "Minden körben érints meg legalább egy játékost: olvasd be a kódját, vagy koppints az Kérem gombra, és ő beleegyezik.",

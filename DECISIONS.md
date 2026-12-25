@@ -16,7 +16,8 @@ Choices made where `GAME_RULES.md` was silent, ambiguous or could not be followe
 - **Rule numbers changed for shorter rounds:** see "Adapted" in GAME_RULES.
 - **A phone holds the host's and the player's credentials separately,** so host rights never reach the player's view.
 - **40 joins a minute per network,** because a whole party joins from one Wi-Fi.
-- **Later (owner's call):** ranked play with registration and a quick game finder, built on existing solutions after the base game.
+- **Quick game finder (owner's call: built on existing solutions, tried only in this game first).** It uses Colyseus' matchmaking: its room query as is and its `joinOrCreate` flow, moved to a Durable Object because Colyseus itself needs a Node server. A public game has no host. It waits 60 seconds, at least 15 after the latest player, fills up to 6 seats with bots and plays 3-minute rounds. Games are matched by language. There is no scanning, because the players aren't in one room, and no chat, which would need moderation.
+- **Later (owner's call):** ranked play with registration, built on existing solutions.
 - **Not in the first version:** narration, the animated walkthrough, user reports, offline LAN packaging and public MCP sign-in (`/mcp` answers 401 in production).
 
 ## Inherited from the template (2026-12-03)

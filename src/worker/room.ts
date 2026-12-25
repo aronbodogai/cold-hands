@@ -3,6 +3,7 @@ import {
   apply,
   createGame,
   nextAt,
+  SEATS_MAX,
   project,
   type Action,
   type GameState,
@@ -14,11 +15,17 @@ import {
   ClientMessageSchema,
   PLAYER_ONLY,
   type ErrorCode,
+  QUICK_FULL_MS,
+  QUICK_LAST_MS,
+  QUICK_MINUTES,
+  QUICK_SEATS,
+  QUICK_WAIT_MS,
   type RoomView,
   type ServerMessage,
   TOKEN,
   WS_PROTOCOL,
 } from '../shared/protocol';
+import { matchmaker } from './matchmaker';
 import { limiterFor } from './limiter';
 import { hashToken, newToken, randomHex, randomSeed } from './tokens';
 
@@ -79,6 +86,7 @@ export class Room extends DurableObject<Env> {
   /** Per viewer (seat or role): how often their own view changed. */
   private versions = new Map<string, { v: number; print: number }>();
   private lastActivity = 0;
+  private quick: RoomView['quick'] = null;
   private waiters = new Set<() => void>();
   private rate = new Map<string, number[]>();
 
@@ -93,13 +101,14 @@ export class Room extends DurableObject<Env> {
       this.state = (await this.ctx.storage.get<GameState>('state')) ?? null;
       this.tokens = new Map(Object.entries((await this.ctx.storage.get<Record<string, TokenRecord>>('tokens')) ?? {}));
       this.versions = new Map(Object.entries((await this.ctx.storage.get<Record<string, { v: number; print: number }>>('versions')) ?? {}));
+      this.quick = (await this.ctx.storage.get<RoomView['quick']>('quick')) ?? null;
       this.lastActivity = (await this.ctx.storage.get<number>('lastActivity')) ?? Date.now();
     });
   }
 
   // ---- RPC used by the Worker (HTTP API and /mcp) ----
 
-  async init(code: string, creatorIp: string, lang: Lang = 'en'): Promise<{ hostToken: string } | null> {
+  async init(code: string, creatorIp: string, lang: Lang = 'en', open = false): Promise<{ hostToken: string } | null> {
     if (this.state) return null;
     this.code = code;
     this.creatorIp = creatorIp;
@@ -109,11 +118,21 @@ export class Room extends DurableObject<Env> {
     this.tokens.set(await hashToken(hostToken), { identity: { role: 'host' }, lastSeq: 0 });
     await this.persist(null);
     if (lang !== 'en') await this.commit({ t: 'lang', lang });
+    if (open) {
+      this.quick = { startsAt: null };
+      await this.commit({ t: 'minutes', minutes: QUICK_MINUTES });
+      await this.commit({ t: 'agents', allowed: false });
+    }
     return { hostToken };
   }
 
   async joinSeat(name: string, kind: 'human' | 'agent', look?: Look): Promise<RoomResult<{ token: string; seatId: string; view: RoomView }>> {
     if (!this.state) return err('NO_ROOM');
+    if (this.quick && this.state.phase === 'lobby') {
+      const now = Date.now();
+      const n = this.state.seats.length;
+      this.quick = { startsAt: n + 1 >= SEATS_MAX ? now + QUICK_FULL_MS : Math.max(this.quick.startsAt ?? now + QUICK_WAIT_MS, now + QUICK_LAST_MS) };
+    }
     const seatId = `S${randomHex(3)}`;
     const r = await this.commit({ t: 'join', id: seatId, name, kind, ...(look ? { look } : {}) });
     if (!r.ok) return r;
@@ -246,11 +265,34 @@ export class Room extends DurableObject<Env> {
   override async alarm(): Promise<void> {
     if (!this.state) return;
     const now = Date.now();
+    if (this.state.phase === 'lobby' && this.quick?.startsAt && now >= this.quick.startsAt) return this.startQuick();
     if (this.state.phase === 'lobby' && now >= this.lastActivity + LOBBY_IDLE_MS) return this.close();
     if (this.state.phase === 'over' && now >= this.lastActivity + FINISHED_KEEP_MS) return this.close();
     const r = apply(this.state, { t: 'tick' }, now);
     if (r.ok && r.changed) await this.persistAndBroadcast(r.state, { t: 'tick' }, now);
     else await this.schedule();
+  }
+
+  /** Nobody hosts a public game: people whose phone is gone lose their seat, bots fill up, and it starts. */
+  private async startQuick(): Promise<void> {
+    const here = new Set<string>();
+    for (const ws of this.ctx.getWebSockets()) {
+      const i = this.tokens.get((ws.deserializeAttachment() as { hash: string }).hash)?.identity;
+      if (i?.role === 'player') here.add(i.seatId);
+    }
+    for (const s of this.state?.seats ?? []) if (s.kind === 'human' && !here.has(s.id)) await this.commit({ t: 'leave', id: s.id });
+    if (!this.state?.seats.some((s) => s.kind === 'human')) return this.close();
+    while (this.state.seats.length < QUICK_SEATS) if (!(await this.addBot()).ok) return this.close();
+    await this.commit({ t: 'start' });
+  }
+
+  private addBot(): Promise<RoomResult<object>> {
+    return this.commit(this.botSeat());
+  }
+
+  private botSeat(): Action {
+    const taken = new Set(this.state?.seats.map((x) => x.name.toLowerCase()));
+    return { t: 'join', id: `B${randomHex(3)}`, name: BOT_NAMES.find((x) => !taken.has(x.toLowerCase())) ?? `Bot ${randomHex(1)}`, kind: 'bot' };
   }
 
   // ---- Internals ----
@@ -312,11 +354,9 @@ export class Room extends DurableObject<Env> {
       case 'minutes':
         action = { t: 'minutes', minutes: msg.minutes };
         break;
-      case 'addBot': {
-        const taken = new Set(this.state.seats.map((x) => x.name.toLowerCase()));
-        action = { t: 'join', id: `B${randomHex(3)}`, name: BOT_NAMES.find((x) => !taken.has(x.toLowerCase())) ?? `Bot ${randomHex(1)}`, kind: 'bot' };
+      case 'addBot':
+        action = this.botSeat();
         break;
-      }
       case 'kick':
         action = { t: 'leave', id: msg.seatId };
         break;
@@ -370,6 +410,7 @@ export class Room extends DurableObject<Env> {
       if (view && view.version !== sent.get(this.key(record.identity))) this.send(ws, { type: 'state', view });
     }
     for (const wake of [...this.waiters]) wake();
+    if (this.quick && (before === 'lobby' || next.phase === 'lobby')) this.ctx.waitUntil(matchmaker(this.env).update(this.code, next.seats.length, next.phase === 'lobby'));
     // A finished game frees its slot in the creator's open-room limit; a rematch takes it again.
     if (this.creatorIp && before !== next.phase && (before === 'over' || next.phase === 'over')) {
       const limiter = limiterFor(this.env, this.creatorIp);
@@ -387,6 +428,7 @@ export class Room extends DurableObject<Env> {
       tokens: Object.fromEntries(this.tokens),
       versions: Object.fromEntries(this.versions),
       lastActivity: this.lastActivity,
+      quick: this.quick,
     });
     await this.schedule();
   }
@@ -398,12 +440,14 @@ export class Room extends DurableObject<Env> {
   private async schedule(): Promise<void> {
     const s = this.state;
     if (!s) return;
-    const at = nextAt(s) ?? this.lastActivity + (s.phase === 'lobby' ? LOBBY_IDLE_MS : FINISHED_KEEP_MS);
+    const at = nextAt(s) ?? (s.phase === 'lobby' ? this.quick?.startsAt : null) ?? this.lastActivity + (s.phase === 'lobby' ? LOBBY_IDLE_MS : FINISHED_KEEP_MS);
     await this.ctx.storage.setAlarm(at);
   }
 
   private async close(): Promise<void> {
     for (const ws of this.ctx.getWebSockets()) ws.close(1000, 'room closed');
+    if (this.quick) this.ctx.waitUntil(matchmaker(this.env).update(this.code, 0, false));
+    this.quick = null;
     this.state = null;
     this.tokens.clear();
     this.versions.clear();
@@ -418,7 +462,7 @@ export class Room extends DurableObject<Env> {
   }
 
   private view(identity: Identity): RoomView {
-    const base = { ...project(this.state as GameState, identity), code: this.code, role: identity.role };
+    const base = { ...project(this.state as GameState, identity), code: this.code, role: identity.role, quick: this.quick };
     const print = fingerprint(JSON.stringify(base));
     const key = this.key(identity);
     const known = this.versions.get(key);

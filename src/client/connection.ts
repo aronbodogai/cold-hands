@@ -16,6 +16,8 @@ export interface Connection {
   send: (m: Move) => void;
   /** May end rounds and start again. */
   host: boolean;
-  /** In a room: touching by QR code. */
-  room?: { code: string; scan: (contact: string) => void };
+  /** In a room; with `scan`, touching by QR code. Strangers far apart have no use for it. */
+  room?: { code: string; scan?: (contact: string) => void };
+  /** After a public game: look for the next one. */
+  another?: () => void;
 }

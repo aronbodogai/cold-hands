@@ -47,6 +47,7 @@ export function Home({ go, tv }: { go: (p: string) => void; tv?: string }) {
       {tv && <p className="asked" role="status">{t('tvPending')}</p>}
       {err && <p className="err" role="alert">{errorText(lang, err.code, err.params)}</p>}
       <button className="primary" disabled={busy} onClick={() => void create()}>{t('create')}</button>
+      <button onClick={() => go('/quick')}>{t('quick')}</button>
       <CodeForm lang={lang} label={t('joinGame')} open={(c) => go(`/r/${c}`)} />
       <button onClick={() => go('/solo')}>{t('solo')}</button>
       <button className="plain" onClick={() => go('/tv')}>{t('useAsTv')}</button>
