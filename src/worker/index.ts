@@ -57,8 +57,13 @@ export default {
       const b = await body(request, QuickBody);
       if (!b) return json({ ok: false, code: 'BAD_MESSAGE' }, 400);
       if (!(await mayJoin(env, clientIp(request)))) return json({ ok: false, code: 'RATE_LIMITED' }, 429);
-      const r = await matchmaker(env).joinOrCreate(b.name, b.look, b.lang);
-      return json(r, r.ok ? 200 : 400);
+      try {
+        const r = await matchmaker(env).joinOrCreate(b.name, b.look, b.lang);
+        return json(r, r.ok ? 200 : 400);
+      } catch (e) {
+        console.error('quick game failed', e);
+        return json({ ok: false, code: 'UNKNOWN', detail: String(e) }, 500);
+      }
     }
 
     if (path === '/api/tv' && request.method === 'POST') {
