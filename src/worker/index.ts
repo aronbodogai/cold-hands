@@ -62,7 +62,7 @@ export default {
         return json(r, r.ok ? 200 : 400);
       } catch (e) {
         console.error('quick game failed', e);
-        return json({ ok: false, code: 'UNKNOWN', detail: String(e) }, 500);
+        return json({ ok: false, code: 'UNKNOWN' }, 500);
       }
     }
 

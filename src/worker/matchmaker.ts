@@ -5,8 +5,6 @@ import { Query, type IRoomCache } from './colyseus/Query';
 import { roomStub } from './rooms';
 import { randomCode } from './tokens';
 
-/** A listing nobody updated for this long belongs to a room that is gone. */
-const STALE_MS = 10 * 60 * 1000;
 const RETRIES = 5;
 
 export type QuickResult = { ok: true; code: string; token: string } | { ok: false; code: 'RATE_LIMITED' | 'BAD_NAME'; params?: Record<string, string | number> };
@@ -15,6 +13,7 @@ export type QuickResult = { ok: true; code: string; token: string } | { ok: fals
  * Finds strangers a public game. The flow is Colyseus' `joinOrCreate` (MatchMaker.ts, MIT, see colyseus/LICENSE):
  * find an unlocked public room by filter, else create one while others wait, then reserve a seat, and retry when the room filled up meanwhile.
  * Its process-wide lock is a queue here, because one Durable Object sees every request.
+ * Calls go one way only, from here to a room. Rooms that called back made Cloudflare refuse busy moments with "Subrequest depth limit exceeded".
  */
 export class Matchmaker extends DurableObject<Env> {
   private queue: Promise<unknown> = Promise.resolve();
@@ -25,18 +24,12 @@ export class Matchmaker extends DurableObject<Env> {
     return run;
   }
 
-  /** A public room reports how full it is, and leaves the list when it starts or closes. */
-  async update(roomId: string, clients: number, open: boolean): Promise<void> {
-    if (!open) return void (await this.ctx.storage.delete(roomId));
-    const room = await this.ctx.storage.get<IRoomCache>(roomId);
-    if (room) await this.ctx.storage.put(roomId, { ...room, clients, locked: clients >= room.maxClients, updatedAt: Date.now() });
-  }
-
+  /** Games that haven't started. A listing ends with its countdown, so rooms never have to report back. */
   private async rooms(): Promise<IRoomCache[]> {
     const all = [...(await this.ctx.storage.list<IRoomCache>()).values()];
-    const old = all.filter((r) => Date.now() - (r.updatedAt as number) > STALE_MS);
-    for (const r of old) await this.ctx.storage.delete(r.roomId);
-    return all.filter((r) => !old.includes(r));
+    const open = all.filter((r) => (r.startsAt ?? 0) > Date.now());
+    for (const r of all) if (!open.includes(r)) await this.ctx.storage.delete(r.roomId);
+    return open;
   }
 
   private async find(name: string, look: Look, lang: Lang): Promise<QuickResult> {
@@ -44,10 +37,15 @@ export class Matchmaker extends DurableObject<Env> {
       const filter = { name: 'cold-hands', locked: false, private: false, lang };
       // The fullest room first, so people meet instead of spreading out.
       const listed = new Query<IRoomCache>(await this.rooms(), filter).sort({ clients: 'desc', createdAt: 'asc' }).filter(filter)[0];
-      const code = listed?.roomId ?? (await this.create(lang));
-      if (!code) break;
+      const room = listed ?? (await this.create(lang));
+      if (!room) break;
+      const code = room.roomId;
       const seat = await this.reserve(code, name, look);
-      if (seat.ok) return { ok: true, code, token: seat.token };
+      if (seat.ok) {
+        const clients = seat.view.seats.length;
+        await this.ctx.storage.put(code, { ...room, clients, locked: clients >= room.maxClients, startsAt: seat.view.quick?.startsAt ?? 0 });
+        return { ok: true, code, token: seat.token };
+      }
       if (seat.code === 'BAD_NAME') return { ok: false, code: 'BAD_NAME', ...(seat.params ? { params: seat.params } : {}) };
       // Full, started or gone since it was listed.
       await this.ctx.storage.delete(code);
@@ -55,13 +53,11 @@ export class Matchmaker extends DurableObject<Env> {
     return { ok: false, code: 'RATE_LIMITED' };
   }
 
-  private async create(lang: Lang): Promise<string | null> {
+  private async create(lang: Lang): Promise<IRoomCache | null> {
     for (let i = 0; i < 10; i++) {
       const code = randomCode();
       if (!(await (await roomStub(this.env, code)).init(code, '', lang, true))) continue;
-      const room: IRoomCache = { name: 'cold-hands', roomId: code, clients: 0, maxClients: SEATS_MAX, locked: false, private: false, metadata: { lang }, createdAt: Date.now(), updatedAt: Date.now() };
-      await this.ctx.storage.put(code, room);
-      return code;
+      return { name: 'cold-hands', roomId: code, clients: 0, maxClients: SEATS_MAX, locked: false, private: false, metadata: { lang }, createdAt: Date.now() };
     }
     return null;
   }

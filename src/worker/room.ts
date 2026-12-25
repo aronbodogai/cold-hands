@@ -25,7 +25,6 @@ import {
   TOKEN,
   WS_PROTOCOL,
 } from '../shared/protocol';
-import { matchmaker } from './matchmaker';
 import { limiterFor } from './limiter';
 import { hashToken, newToken, randomHex, randomSeed } from './tokens';
 
@@ -410,7 +409,6 @@ export class Room extends DurableObject<Env> {
       if (view && view.version !== sent.get(this.key(record.identity))) this.send(ws, { type: 'state', view });
     }
     for (const wake of [...this.waiters]) wake();
-    if (this.quick && (before === 'lobby' || next.phase === 'lobby')) this.ctx.waitUntil(matchmaker(this.env).update(this.code, next.seats.length, next.phase === 'lobby'));
     // A finished game frees its slot in the creator's open-room limit; a rematch takes it again.
     if (this.creatorIp && before !== next.phase && (before === 'over' || next.phase === 'over')) {
       const limiter = limiterFor(this.env, this.creatorIp);
@@ -446,7 +444,6 @@ export class Room extends DurableObject<Env> {
 
   private async close(): Promise<void> {
     for (const ws of this.ctx.getWebSockets()) ws.close(1000, 'room closed');
-    if (this.quick) this.ctx.waitUntil(matchmaker(this.env).update(this.code, 0, false));
     this.quick = null;
     this.state = null;
     this.tokens.clear();
